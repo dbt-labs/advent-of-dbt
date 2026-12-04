@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Note in the Toastie Iron · Advent of dbt</title><link rel="stylesheet" href="static/style.css"></head>
+<body data-day="1">
+<header class="top"><div class="in"><a class="brand" href="index.html">🥪 Advent of dbt</a>
+<a href="index.html">Calendar</a><a href="start-here.html">Start here</a></div></header>
+<main><p class="meta">Day 1 of 12 · Tue Dec 1 · dbt build, static analysis</p><h1>The Note in the Toastie Iron</h1><h2>The story</h2>
+<p>It's the first week of December, 6am, and the Jaffle Shop in Philadelphia is cold and dark. <strong>Jairko</strong>, who runs the data side of the shop, has come in early to fix the oldest toastie iron on the wall. It's been there since the day the shop opened, and it won't heat.</p>
+<p>Wedged behind the hinge he finds a note from the shop's founder, the <strong>Old Toastmaster</strong>, whom nobody has seen in twenty years:</p>
+<blockquote>
+<p><em>The Golden Jaffle is not in a cookbook. It lives in the data.</em>
+<em>I tore the recipe card in two and gave each half to an apprentice.</em>
+<em>Build the project, follow the crumbs, and it will toast.</em></p>
+</blockquote>
+<p>The note ends with the name of a dbt project that nobody ever built. It's on the shop's old laptop, next to six months of the Philly store's orders from last season, and its <code>dbt_project.yml</code> has a toast stain on it. Jairko's hands are covered in butter, so you take the keyboard.</p>
+<h2>How Advent of dbt works</h2>
+<p>Each day has two parts, and each part ends with a <strong>crumb</strong>: a number or a short word you find by running dbt. Type it into the answer box to check it. A new day opens every weekday at 8am CET. The <a href="start-here.html">Start here</a> page has the rest: what you need, how to catch up, and how to reset.</p>
+<h2>A quick tour of the project</h2>
+<p>Skip this if you already use dbt.</p>
+<ul>
+<li><strong>Project:</strong> a folder with a <code>dbt_project.yml</code> at its root. dbt reads everything under it.</li>
+<li><strong>Seed:</strong> a CSV file in <code>seeds/</code>. dbt loads it into the database as a table. The shop's orders and the Old Toastmaster's notes are seeds.</li>
+<li><strong>Model:</strong> a <code>.sql</code> file in <code>models/</code> holding one <code>select</code>. dbt builds it as a table or a view. <code>{{ ref('other_model') }}</code> points at another model or a seed, which is how dbt knows what to build first.</li>
+<li><strong>DuckDB:</strong> the database. It's a single file on your laptop, so there's nothing to install or sign up for.</li>
+<li><strong><code>dbt build</code>:</strong> loads the seeds, builds the models in the right order and runs the tests, in one command.</li>
+</ul>
+<h2>Get today's starter</h2>
+<pre><code class="language-shell">git clone https://github.com/dbt-labs/advent-of-dbt advent-of-dbt
+cd advent-of-dbt
+git checkout -f day-01-start
+</code></pre>
+<p>No git? Download <a href="https://github.com/dbt-labs/advent-of-dbt/archive/refs/tags/day-01-start.zip">day-01-start.zip</a>. You need <strong>dbt 2.0.13 or later</strong> (<code>dbt --version</code>).</p>
+<p>Open the <code>advent-of-dbt</code> folder in an editor such as VS Code, with its terminal at the bottom, and run every command there: you'll see the files dbt creates or rewrites as it happens. Install the official <strong>dbt extension</strong> too (publisher dbt Labs LLC), for VS Code, Cursor or Windsurf.</p>
+<h2>Part 1: The first toast</h2>
+<p>Before Jairko trusts anything the Old Toastmaster left behind, he wants to see the project work once. Install its packages, then build the whole thing with <a href="https://docs.getdbt.com/reference/commands/build"><code>dbt build</code></a>:</p>
+<pre><code class="language-shell">dbt deps
+dbt build
+</code></pre>
+<p>Everything should come out green: the seeds load, the models build and the tests pass. The Toastmaster's note says to count the orders before you trust anything else, so:</p>
+<p><strong>How many rows does the <code>orders</code> model have?</strong></p>
+<details>
+<summary>Hint</summary>
+<p><code>dbt show --inline &quot;&lt;your SQL&gt;&quot;</code> runs a query against your project and prints the result. In the SQL, write <code>{{ ref('orders') }}</code> wherever you'd write a table name.</p>
+</details>
+<blockquote>
+<p><strong>Crumb 1:</strong> a number.</p>
+</blockquote><form class="answer" data-day="1" data-part="part1"><label>Crumb 1</label><input autocomplete="off" placeholder="your answer"><button>Check</button><p class="msg"></p></form>
+<p class="lock-note" id="part2-lock">Part 2 appears once you have found crumb 1.</p><section id="part2" hidden><h2>Part 2: The misspelled crumb</h2>
+<p>There is one more thing in the iron's drawer: <code>founder/crumb_report.sql</code>, the Old Toastmaster's own model. It reports on his recipe notes, which are the <code>toastmaster_notes</code> seed: five steps, each with a number of golden crumbs. Copy the model into the project:</p>
+<pre><code class="language-shell">cp founder/crumb_report.sql models/marts/crumb_report.sql
+</code></pre>
+<p>(<code>cp</code> works in macOS and Linux terminals and in Windows PowerShell. You can also drag the file into <code>models/marts/</code> in your editor.)</p>
+<p>The notes are spelled correctly, since they were copied from the card. The Toastmaster's SQL was written in a hurry, and it doesn't build. If you ran <code>dbt build</code> now, you'd only find out after dbt had started sending SQL to the database. On a big project that can be many minutes in.</p>
+<p>dbt v2 can check your SQL <strong>before</strong> it runs anything. This is <a href="https://docs.getdbt.com/docs/build/about-static-analysis"><em>static analysis</em></a>: dbt compares every column a model asks for with the columns it knows exist. By default it's relaxed about this. Switch it to <strong>strict</strong> and it checks everything, and the error names the exact spot in the file.</p>
+<p><strong>Run a compile with strict static analysis. Which line of <code>models/marts/crumb_report.sql</code> does the error point at?</strong></p>
+<details>
+<summary>Hint</summary>
+<p>The flag is <a href="https://docs.getdbt.com/reference/global-configs/static-analysis-flag"><code>--static-analysis strict</code></a>. <code>dbt compile</code> is the quickest command to try it on, because it checks everything without building anything.</p>
+</details>
+<blockquote>
+<p><strong>Crumb 2:</strong> a number, the line the error points at.</p>
+</blockquote><form class="answer" data-day="1" data-part="part2"><label>Crumb 2</label><input autocomplete="off" placeholder="your answer"><button>Check</button><p class="msg"></p></form>
+<p>Then fix the model. The seed is right, so leave it alone. Check the whole project builds with <code>dbt build --static-analysis strict</code>.</p>
+</section><section id="after" hidden><hr />
+<h2>What you just did</h2>
+<p>You built a whole dbt project with one command. <code>dbt build</code> loads the seeds, builds the models in the right order and runs the tests. Then you caught a mistake without running a single query. That was <strong>static analysis</strong>: dbt v2 reads your SQL and checks it against the columns it knows about. The default checks the basics. Strict mode checks every column and type, which is why it found the typo.</p>
+<p>The flag applies to one command. To make strict mode the default for the whole project, set it in <code>dbt_project.yml</code>, for the models and for the seeds they read from:</p>
+<pre><code class="language-yaml">seeds:
+  jaffle_shop:
+    +static_analysis: strict
+
+models:
+  jaffle_shop:
+    +static_analysis: strict
+</code></pre>
+<p>Then a plain <code>dbt build</code> catches the typo too, with no flag. The seeds need it as well because a model can't be stricter than the things it reads from. The config stays in the project, so it persists for you and for anyone who clones it.</p>
+<h2>Go further</h2>
+<ul>
+<li>Put the config above in your <code>dbt_project.yml</code>, drop the flag, and check that a plain <code>dbt build</code> still catches the typo.</li>
+<li>Break something else on purpose, such as a misspelled <code>ref('orders')</code> or a column that doesn't exist in <code>orders</code>. Compare what <code>dbt compile</code> says with and without <code>--static-analysis strict</code>.</li>
+<li>Read <a href="https://docs.getdbt.com/docs/fusion/new-concepts">About static analysis</a> and the <a href="https://docs.getdbt.com/reference/global-configs/static-analysis-flag"><code>--static-analysis</code> flag</a>.</li>
+</ul>
+</section><div class="pager"><span></span><a href="day-02.html">Day 2 →</a></div></main><aside class="community"><div class="in"><h2>Stuck, want to share, or want to dive deeper?</h2>
+<p>The dbt Community is where people swap tips, ask questions and show off their toasties. The Advent of dbt has its own channel there.</p>
+<p class="cta"><a class="btn primary" href="https://www.getdbt.com/community">Join the dbt Community</a>
+<a class="btn" href="https://getdbt.slack.com/archives/C0CMJGLNB25/p1796109978861259">Open #advent-of-dbt &rarr;</a></p>
+<p class="meta">Already in the dbt Community Slack? The second button takes you straight to the channel.</p></div></aside><script>window.AOD={"year": 2026, "salt": "9a6bd8808018ca337403185d9c420c35", "reveal": false, "hashes": {"1": {"part1": "0025fe17df097d611a9e68a84a8c0516d5ff046c1276b9126f9a7ff4a94b89f5", "part2": "79b48816139005e707388c690d3e42147f7689560079c22f2d38836fc9a66c79"}, "2": {"part1": "a947c1359a8a13b5c8f0c266b4e5e741d4a0bfebc12a144caa48422e5018bd18", "part2": "29d8927e5156e6dff3f56247cb234de3de80b2ffdb9fe57d3219ca9f08aa638d"}, "3": {"part1": "7f07eff03e2e399bf73124eae83792c6d5a03edb043d419b955f45d227e578ee", "part2": "f2732342b7b0965d269ea0c0da2b2c93a1608336b509cfdbe7f09c12ed4c2c29"}, "4": {"part1": "9bee5ddbe05a9752533e5082f4d2977bbe60c6b10397d98ee73a5003f594de6f", "part2": "bea5a7239095ae597a40a9a15eee910bb5604fd521140e290797c41e245913a7"}}};</script><script src="static/app.js"></script></body></html>

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Start here · Advent of dbt</title><link rel="stylesheet" href="static/style.css"></head>
+<body>
+<header class="top"><div class="in"><a class="brand" href="index.html">🥪 Advent of dbt</a>
+<a href="index.html">Calendar</a><a href="start-here.html">Start here</a></div></header>
+<main><h1>Start here</h1><h2>What this is</h2>
+<p><strong>Advent of dbt</strong> is a puzzle calendar: twelve weekdays in December, one puzzle a day on what's new in dbt v2, solved on your laptop in one growing dbt project. There's a story too: Jairko, a toastie iron and a very old recipe.</p>
+<h2>How it works</h2>
+<ul>
+<li>A new day opens every weekday at 8am CET (7am GMT, 2am ET, 6pm AEDT). Nothing is timed: start late and catch up whenever you like.</li>
+<li>Each day has two parts, and each part ends with a <strong>crumb</strong>: a number or a short word you find by running dbt. Type it into the answer box to check it. Find all 24 and the Golden Jaffle toasts.</li>
+<li>Plan on 15 to 30 minutes a day. Each day's solution comes out with the next day's puzzle.</li>
+<li>Your progress is saved in this browser only.</li>
+</ul>
+<h2>What you need</h2>
+<ul>
+<li><strong>dbt v2, version 2.0.13 or later</strong> (<a href="https://docs.getdbt.com/docs/fusion/install-fusion-cli">how to install it</a>). Check with <code>dbt --version</code>.</li>
+<li><strong>A terminal</strong>: macOS, Linux or Windows (PowerShell, Git Bash or WSL, not the old Command Prompt). The database is DuckDB, a single file: nothing else to install for the early days.</li>
+<li><strong>git</strong>, recommended. No git? Every day page has a zip.</li>
+<li><strong>An editor</strong>, such as VS Code, with the official <strong>dbt extension</strong> (publisher dbt Labs LLC).</li>
+</ul>
+<h2>Get the project</h2>
+<pre><code class="language-shell">git clone https://github.com/dbt-labs/advent-of-dbt advent-of-dbt
+cd advent-of-dbt
+git checkout -f day-01-start
+</code></pre>
+<p>Each day's starter is a tag in <a href="https://github.com/dbt-labs/advent-of-dbt">the repo</a>. To jump to the start of any day, say day 5:</p>
+<pre><code class="language-shell">git fetch --tags --force
+git checkout -f day-05-start
+git clean -fd
+</code></pre>
+<blockquote class="aside">
+<p><strong>Careful: this replaces your working copy.</strong> <code>git checkout -f</code> throws away your changes, and <code>git clean -fd</code> deletes any file you added, notes included. Copy anything you want to keep first.</p>
+</blockquote>
+<h2>Can I use an AI agent?</h2>
+<p>Of course, nobody's checking. We'd still suggest you don't: what's new in dbt sticks best when you type the commands and read the output yourself.</p>
+<h2>Questions, or want to share?</h2>
+<p>Ask for help, share what you learned and say you've toasted in the <strong>#advent-of-dbt</strong> channel of the dbt Community Slack. New to the community? <a href="https://www.getdbt.com/community">Join it first</a>, then <a href="https://getdbt.slack.com/archives/C0CMJGLNB25/p1796109978861259">open the channel</a>. Keep crumbs out of the channel, spoilers included.</p>
+<p>Ready? Open day 1 from the <a href="index.html">calendar</a>.</p>
+</main><aside class="community"><div class="in"><h2>Stuck, want to share, or want to dive deeper?</h2>
+<p>The dbt Community is where people swap tips, ask questions and show off their toasties. The Advent of dbt has its own channel there.</p>
+<p class="cta"><a class="btn primary" href="https://www.getdbt.com/community">Join the dbt Community</a>
+<a class="btn" href="https://getdbt.slack.com/archives/C0CMJGLNB25/p1796109978861259">Open #advent-of-dbt &rarr;</a></p>
+<p class="meta">Already in the dbt Community Slack? The second button takes you straight to the channel.</p></div></aside><script src="static/app.js"></script></body></html>
