@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Promo That Ended Early · Advent of dbt</title><link rel="stylesheet" href="static/style.css"></head>
+<body data-day="3">
+<header class="top"><div class="in"><a class="brand" href="index.html">🥪 Advent of dbt</a>
+<a href="index.html">Calendar</a><a href="start-here.html">Start here</a></div></header>
+<main><p class="meta">Day 3 of 12 · Thu Dec 3 · unit tests, --batch-tests</p><h1>The Promo That Ended Early</h1><details data-walkthrough="2"><summary>Show day 2's solution</summary><p><strong>Crumb 1: 10.</strong> <code>dbt format</code> rewrote 10 files, all of them in <code>models/intern/</code>. <code>git status</code> lists them, <code>dbt format --check</code> lists them before anything changes, and <code>dbt format --debug</code> prints one <code>Formatted N edit(s) in &lt;file&gt;</code> line per file.</p>
+<p><strong>Crumb 2: 23.</strong> After formatting, <code>dbt lint models/intern</code> ends with:</p>
+<pre><code class="language-text">Finished 'lint' with 11 warnings and 23 errors
+</code></pre>
+<p>The crumb is the number of <strong>errors</strong>. The warnings don't count.</p>
+<p><strong>The fix.</strong> <code>dbt lint --fix models/intern</code> removes all the errors and leaves the warnings. The solution tag fixes them by hand, so its files aren't identical to what <code>--fix</code> gives you. Both end with no lint errors and a green <code>dbt build --static-analysis strict</code>.</p>
+<p>To see the changes in the solution tag: <code>git diff day-02-start day-02-solution</code>.</p>
+</details><h2>The story</h2>
+<p>Last winter the shop ran three promos: <strong>Thanksgiving Week</strong>, <strong>Twelve Days of Jaffles</strong> and <strong>New Year's Toast</strong>. On Christmas Day, the last day of the Twelve Days, a queue of customers pointed at the sign that said 20% off and got charged full price. Jairko spent the afternoon refunding them by hand.</p>
+<p>The promos are coming back this December. He's sure the promo model has a bug, and he wants to find it, and to write a test that stops it ever happening again.</p>
+<h2>Get today's starter</h2>
+<pre><code class="language-shell">git fetch --tags --force
+git checkout -f day-03-start
+git clean -fd
+</code></pre>
+<blockquote class="aside">
+<p><strong>Careful: this replaces your working copy.</strong> <code>git checkout -f</code> throws away your changes to the project's files, and <code>git clean -fd</code> deletes any file you added or renamed. Together they leave the project exactly like the day 3 starter. Copy anything you want to keep first, including any notes or markdown files in the project folder: they are deleted too.</p>
+</blockquote>
+<p>No git? Download <a href="https://github.com/dbt-labs/advent-of-dbt/archive/refs/tags/day-03-start.zip">day-03-start.zip</a>.</p>
+<p>Then install the packages and build the project, so your database matches the starter:</p>
+<pre><code class="language-shell">dbt deps
+dbt build
+</code></pre>
+<h2>Part 1: The taster</h2>
+<p>The promos are in the <code>holiday_promos</code> seed, and <code>models/marts/promo_orders.sql</code> applies them to every order:</p>
+<table>
+<thead>
+<tr>
+<th>promo_name</th>
+<th>starts_on</th>
+<th>ends_on</th>
+<th>discount_pct</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Thanksgiving Week</td>
+<td>2025-11-21</td>
+<td>2025-11-27</td>
+<td>15</td>
+</tr>
+<tr>
+<td>Twelve Days of Jaffles</td>
+<td>2025-12-14</td>
+<td>2025-12-25</td>
+<td>20</td>
+</tr>
+<tr>
+<td>New Year's Toast</td>
+<td>2025-12-31</td>
+<td>2026-01-02</td>
+<td>10</td>
+</tr>
+</tbody>
+</table>
+<p>The rule: a promo takes <code>discount_pct</code> off every order placed from <code>starts_on</code> to <code>ends_on</code>, <strong>both days included</strong>. An order placed on a day with no promo, like Dec 27, pays full price. Promos never overlap.</p>
+<p><strong>Step 1: look at the symptom.</strong> See what the model did around Christmas:</p>
+<pre><code class="language-shell">dbt show --inline &quot;select ordered_on, promo_name, count(*) as orders, sum(discount_cents) as discount_cents from {{ ref('promo_orders') }} where ordered_on between '2025-12-23' and '2025-12-27' group by 1, 2 order by 1&quot;
+</code></pre>
+<p>Dec 25 is the last day of the Twelve Days, but it has no promo and no discount. The model builds, and every test in the project passes. That's what a unit test is for.</p>
+<p><strong>Step 2: write a test that catches it.</strong> A <a href="https://docs.getdbt.com/docs/build/unit-tests"><em>unit test</em></a> gives a model made-up input rows and checks the rows that come out, without touching real data. <code>models/marts/promo_orders.yml</code> already has one, <code>first_day_of_a_promo_gets_the_discount</code>. Copy it and write a second test with one promo (the Twelve Days: 2025-12-14 to 2025-12-25, 20%) and four orders of $4.00 (<code>subtotal_cents: 400</code>): one on the day before the promo, one on its first day, one on its last day, and one on the day after. Expect these discounts:</p>
+<table>
+<thead>
+<tr>
+<th>Order placed</th>
+<th><code>discount_cents</code></th>
+<th><code>total_after_promo_cents</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2025-12-13, the day before</td>
+<td>0</td>
+<td>400</td>
+</tr>
+<tr>
+<td>2025-12-14, the first day</td>
+<td>80</td>
+<td>320</td>
+</tr>
+<tr>
+<td>2025-12-25, the last day</td>
+<td>80</td>
+<td>320</td>
+</tr>
+<tr>
+<td>2025-12-26, the day after</td>
+<td>0</td>
+<td>400</td>
+</tr>
+</tbody>
+</table>
+<details>
+<summary>Hint: what the test looks like</summary>
+<p>Add this under <code>unit_tests:</code> in <code>promo_orders.yml</code>, indented like the first test:</p>
+<pre><code class="language-yaml">  - name: promo_boundaries
+    model: promo_orders
+    given:
+      - input: ref('orders')
+        rows:
+          - {order_id: 'before', ordered_at: '2025-12-13', subtotal_cents: 400}
+          - {order_id: 'first_day', ordered_at: '2025-12-14', subtotal_cents: 400}
+          - {order_id: 'last_day', ordered_at: '2025-12-25', subtotal_cents: 400}
+          - {order_id: 'after', ordered_at: '2025-12-26', subtotal_cents: 400}
+      - input: ref('holiday_promos')
+        rows:
+          - {promo_name: 'Twelve Days of Jaffles', starts_on: '2025-12-14', ends_on: '2025-12-25', discount_pct: 20}
+    expect:
+      rows:
+        - {order_id: 'before', discount_cents: 0, total_after_promo_cents: 400}
+        - {order_id: 'first_day', discount_cents: 80, total_after_promo_cents: 320}
+        - {order_id: 'last_day', discount_cents: 80, total_after_promo_cents: 320}
+        - {order_id: 'after', discount_cents: 0, total_after_promo_cents: 400}
+</code></pre>
+</details>
+<p><strong>Step 3: run it and read the failure.</strong></p>
+<pre><code class="language-shell">dbt test --select &quot;test_type:unit&quot;
+</code></pre>
+<p>Your test should fail. dbt shows what it got next to what you expected, as <code>expected -&gt; actual</code>. Look for the arrow: which order is wrong?</p>
+<details>
+<summary>Hint: where to look</summary>
+<p>Look at the <code>on</code> condition of the <code>left join</code> in the model, and compare it with the rule: &quot;from <code>starts_on</code> to <code>ends_on</code>, both days included&quot;.</p>
+</details>
+<p><strong>Step 4: fix the model</strong> until all the unit tests pass.</p>
+<p><strong>Step 5: rebuild, then count the discounts.</strong> The unit tests check the model's SQL, but the <code>promo_orders</code> table in your database still holds the old results. Rebuild it:</p>
+<pre><code class="language-shell">dbt build
+</code></pre>
+<p>Now, how many orders get a discount?</p>
+<blockquote class="aside">
+<p><strong>Note:</strong> Not every order in a promo window gets a discount. A few customers paid with vouchers they won at a raffle run by the Philly Foundation for Jaffle Lovers, so their order costs $0, and 20% of $0 is still $0. Count the orders that actually get money taken off.</p>
+</blockquote>
+<details>
+<summary>Hint</summary>
+<p><code>dbt show --inline</code> again, with a <code>count(*)</code> over <code>promo_orders</code> and a <code>where</code> on <code>discount_cents</code>.</p>
+</details>
+<blockquote>
+<p><strong>Crumb 1:</strong> a number, the count of orders with a discount above zero (<code>discount_cents</code> greater than 0).</p>
+</blockquote><form class="answer" data-day="3" data-part="part1"><label>Crumb 1</label><input autocomplete="off" placeholder="your answer"><button>Check</button><p class="msg"></p></form>
+<p class="lock-note" id="part2-lock">Part 2 appears once you have found crumb 1.</p><section id="part2" hidden><h2>Part 2: Fewer trips to the database</h2>
+<p>The test suite has grown, and every test is its own query. Run them the usual way, then <a href="https://docs.getdbt.com/reference/global-configs/batch-tests">batch them</a>:</p>
+<pre><code class="language-shell">dbt test
+dbt test --batch-tests
+</code></pre>
+<p>After a batched run, dbt reports how many queries it saved under &quot;Test Optimization&quot;, as <code>N tests batched (reduced to M queries)</code>. Measure the suite as you got it: don't add data tests of your own before this step, because they change the numbers. Unit tests don't count.</p>
+<blockquote>
+<p><strong>Crumb 2:</strong> how many queries batching saved (<code>N</code> minus <code>M</code>).</p>
+</blockquote><form class="answer" data-day="3" data-part="part2"><label>Crumb 2</label><input autocomplete="off" placeholder="your answer"><button>Check</button><p class="msg"></p></form>
+</section><section id="after" hidden><hr />
+<h2>What you just did</h2>
+<p>A unit test feeds a model fixed input rows and checks the rows that come out, without touching real data. That's how you found a bug that the data tests never could: <code>not_null</code> and <code>unique</code> check the <em>shape</em> of the result, not whether the numbers are right, and they all passed on the broken model. The bug was on a boundary, the last day of a promo. Boundaries (first day, last day, the day after) are where this kind of bug hides, so they're the first thing to put in a test.</p>
+<p>Then you looked at test speed. By default every test is its own query. <code>--batch-tests</code> combines <code>unique</code> and <code>not_null</code> tests that are on the same model and use their default settings into one query per type, so five <code>not_null</code> tests on a model run as one query. Each test still reports its own pass or fail. Tests that set options like <code>severity</code>, <code>where</code>, <code>limit</code> or <code>store_failures</code> run on their own.</p>
+<p>How much time that saves depends on where the data lives. On DuckDB on your laptop, each query takes milliseconds, so you won't notice much. On a remote warehouse, every query pays for a network round trip, queueing and compute, so running fewer of them can save far more time and money. Read the crumb as a count of queries saved, not of seconds, and measure on your own warehouse before you promise anyone a speed-up.</p>
+<h2>Go further</h2>
+<ul>
+<li>Add a second promo row to your test's <code>holiday_promos</code> input, starting the day after the first one ends. Then check that orders on both sides of the boundary get the right discount.</li>
+<li>Make your test fail on purpose, say by expecting 90 instead of 80, and read how dbt shows the difference.</li>
+<li>Turn batching on for the project, so a plain <code>dbt test</code> does it: add <code>flags:</code> with <code>batch_tests: true</code> under it to <code>dbt_project.yml</code>, and check that <code>dbt test</code> now reports batched tests.</li>
+<li>Read <a href="https://docs.getdbt.com/docs/build/unit-tests">Unit tests</a> and <a href="https://docs.getdbt.com/reference/global-configs/batch-tests">Batch tests</a>.</li>
+</ul>
+</section><div class="pager"><a href="day-02.html">← Day 2</a><a href="day-04.html">Day 4 →</a></div></main><aside class="community"><div class="in"><h2>Stuck, want to share, or want to dive deeper?</h2>
+<p>The dbt Community is where people swap tips, ask questions and show off their toasties. The Advent of dbt has its own channel there.</p>
+<p class="cta"><a class="btn primary" href="https://www.getdbt.com/community">Join the dbt Community</a>
+<a class="btn" href="https://getdbt.slack.com/archives/C0CMJGLNB25/p1796109978861259">Open #advent-of-dbt &rarr;</a></p>
+<p class="meta">Already in the dbt Community Slack? The second button takes you straight to the channel.</p></div></aside><script>window.AOD={"year": 2026, "salt": "9a6bd8808018ca337403185d9c420c35", "reveal": false, "hashes": {"1": {"part1": "0025fe17df097d611a9e68a84a8c0516d5ff046c1276b9126f9a7ff4a94b89f5", "part2": "79b48816139005e707388c690d3e42147f7689560079c22f2d38836fc9a66c79"}, "2": {"part1": "a947c1359a8a13b5c8f0c266b4e5e741d4a0bfebc12a144caa48422e5018bd18", "part2": "29d8927e5156e6dff3f56247cb234de3de80b2ffdb9fe57d3219ca9f08aa638d"}, "3": {"part1": "7f07eff03e2e399bf73124eae83792c6d5a03edb043d419b955f45d227e578ee", "part2": "f2732342b7b0965d269ea0c0da2b2c93a1608336b509cfdbe7f09c12ed4c2c29"}, "4": {"part1": "9bee5ddbe05a9752533e5082f4d2977bbe60c6b10397d98ee73a5003f594de6f", "part2": "bea5a7239095ae597a40a9a15eee910bb5604fd521140e290797c41e245913a7"}, "5": {"part1": "4fc5fa517c2652453cb9ec495a278c9a36a899b522d04e4f143ac5f4c63625b8", "part2": "6b4f5c55d8d33e9ef2f78b6426e96f06a14b4d2246c612a78b606f69ad4b884e"}, "6": {"part1": "a48e457081d74c565a6eb69944e3efa8d5e92c55e200f8b91431d11b60bf1560", "part2": "4211a09c0f9d0c5ac8377c168c3508e92948d1b26bc2d68c23328015e19bf54f"}, "7": {"part1": "e9db554737db50dd2b280009d9cfc3210945775b3c3e42000e3fba50b3db8a0c", "part2": "21050e3902c5504bf836b8d24e647780f3a0fb5b0e6bf8c79c22c8870ed68072"}, "8": {"part1": "1be2573da609bd06f8641a769c831055879a3f386274f853bcf7570c882ea443", "part2": "99fa89c53e692fd39dba3187fae1931c334f0f69d879f2fd0f741249ad663373"}, "9": {"part1": "79a763f42912e7f66c831340f05536df13c1301f6baef076437526d6b49dc615", "part2": "5be2ad6bad709912c784aebfd06e23d972cb221b6b54a0e2d20b338756279ade"}}};</script><script src="static/app.js"></script></body></html>

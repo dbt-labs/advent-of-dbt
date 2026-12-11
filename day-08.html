@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A Chart for the Shop Window · Advent of dbt</title><link rel="stylesheet" href="static/style.css"></head>
+<body data-day="8">
+<header class="top"><div class="in"><a class="brand" href="index.html">🥪 Advent of dbt</a>
+<a href="index.html">Calendar</a><a href="start-here.html">Start here</a></div></header>
+<main><p class="meta">Day 8 of 12 · Thu Dec 10 · dbt charts, exposures</p><h1>A Chart for the Shop Window</h1><details data-walkthrough="7"><summary>Show day 7's solution</summary><p><strong>Crumb 1: 524.</strong> <code>mf list metrics</code> shows the 23 metrics the project already had. Then:</p>
+<pre><code class="language-shell">mf query --metrics revenue --group-by metric_time__day --start-time 2025-12-25 --end-time 2025-12-25
+</code></pre>
+<p>or, with a filter, <code>mf query --metrics revenue --group-by metric_time__day --where &quot;{{ TimeDimension('metric_time', 'day') }} = '2025-12-25'&quot;</code>. Both print one row: Christmas Day 2025, with a revenue of 524.</p>
+<p><strong>Crumb 2: 392.</strong> The solution tag adds <code>models/marts/week_over_week.yml</code>:</p>
+<pre><code class="language-yaml">metrics:
+  - name: revenue_vs_last_week
+    type: derived
+    expr: revenue - revenue_last_week
+    input_metrics:
+      - name: revenue
+      - name: revenue
+        offset_window: 1 week
+        alias: revenue_last_week
+
+saved_queries:
+  - name: week_over_week
+    query_params:
+      metrics:
+        - revenue
+        - revenue_vs_last_week
+      group_by:
+        - TimeDimension('metric_time', 'day')
+</code></pre>
+<p>After <code>dbt parse</code> and <code>mf validate-configs</code>, <code>mf query --saved-query week_over_week --order -revenue_vs_last_week --limit 1</code> gives 2025-09-27: a revenue of 811, against 419 one week earlier, so 392 more.</p>
+<p>To see the changes in the solution tag: <code>git diff day-07-start day-07-solution</code>.</p>
+</details><h2>The story</h2>
+<p>The shop window faces Philly's Christmas Village, and everyone walks past it. Jairko wants the shop's numbers up there: the takings day by day, with the golden day from yesterday marked, the busiest months, and what people order most. He has already sketched the board on the back of an order pad, and typed most of it up last night.</p>
+<p>Greisse watches him plug a screen into the window. &quot;Before you show numbers to the whole street,&quot; she says, &quot;you'll know where every one of them comes from.&quot;</p>
+<h2>Get today's starter</h2>
+<pre><code class="language-shell">git fetch --tags --force
+git checkout -f day-08-start
+git clean -fd
+</code></pre>
+<blockquote class="aside">
+<p><strong>Careful: this replaces your working copy.</strong> <code>git checkout -f</code> throws away your changes to the project's files, and <code>git clean -fd</code> deletes any file you added or renamed. Together they leave the project exactly like the day 8 starter. Copy anything you want to keep first, including any notes or markdown files in the project folder: they are deleted too.</p>
+</blockquote>
+<p>No git? Download <a href="https://github.com/dbt-labs/advent-of-dbt/archive/refs/tags/day-08-start.zip">day-08-start.zip</a>.</p>
+<p>Today's starter adds Jairko's board, <code>charts/window.yml</code>, and <code>dbt_charts.yml</code> next to <code>dbt_project.yml</code>. Install the packages and build the project, so your database matches the starter:</p>
+<pre><code class="language-shell">dbt deps
+dbt build
+</code></pre>
+<h2>Install dbt charts</h2>
+<p><a href="https://docs.dbtcharts.com/quick-guide">dbt charts</a> turns a YAML file into a dashboard, called a <strong>board</strong>: SQL queries, the charts that draw them, and a layout. Its command line tool is <code>dct</code>, and it is open source. Like MetricFlow yesterday, it's a Python package that installs <strong>next to</strong> dbt v2. With <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>:</p>
+<pre><code class="language-shell">uv tool install &quot;dbt-charts==0.13.0&quot;
+dct --version
+</code></pre>
+<details>
+<summary>No uv? Use pip and a virtual environment</summary>
+<p>You need Python 3.11 to 3.14. As with MetricFlow, create the environment <strong>next to</strong> the project folder and don't activate it: dbt charts also brings an older dbt (dbt Core 1.x) that would take the place of your dbt v2. Run these from the project folder.</p>
+<p>macOS and Linux:</p>
+<pre><code class="language-shell">python3 -m venv ../dct-venv
+../dct-venv/bin/pip install &quot;dbt-charts==0.13.0&quot;
+../dct-venv/bin/dct --version
+</code></pre>
+<p>Windows (PowerShell):</p>
+<pre><code class="language-powershell">python -m venv ..\dct-venv
+..\dct-venv\Scripts\pip install &quot;dbt-charts==0.13.0&quot;
+..\dct-venv\Scripts\dct --version
+</code></pre>
+<p>Then type <code>../dct-venv/bin/dct</code> (or <code>..\dct-venv\Scripts\dct</code> on Windows) wherever this page says <code>dct</code>.</p>
+</details>
+<blockquote class="aside">
+<p><strong>Note: you don't need MetricFlow today.</strong> dbt charts reads your models, not the semantic layer. If you're done with yesterday's <code>mf</code>, remove it with <code>uv tool uninstall dbt-metricflow</code> (or delete the <code>mf-venv</code> folder).</p>
+</blockquote>
+<p>A new project would start with <code>dct init</code>. The starter already has what it writes: <code>dbt_charts.yml</code>, which marks the root of the charts project. Because it sits next to <code>dbt_project.yml</code>, boards need no connection settings: their SQL runs on the dbt profile's connection, and <code>{{ ref('orders') }}</code> works as it does in a model.</p>
+<h2>Part 1: The board for the window</h2>
+<p>Open <code>charts/window.yml</code>. It has four queries' worth of charts, but only three queries: the KPI at the top, the <strong>best month of the season</strong>, still has nothing to show. Check the board with <a href="https://docs.dbtcharts.com/cli/render"><code>dct render</code></a>:</p>
+<pre><code class="language-shell">dct render charts/window.yml --format text
+</code></pre>
+<p>The text format prints what each chart would show, and every error with the line it's on. Read the error, then write the missing query: one row, with the name of the month that took the most revenue, in a column called <code>month</code> (the KPI's <code>value</code>). Count revenue like the daily chart does, from <code>order_items</code>.</p>
+<p>When it renders, look at the real board in your browser with <a href="https://docs.dbtcharts.com/cli/serve"><code>dct serve</code></a>. It picks a free port, prints the board's address (ending in <code>/window/</code>), and keeps running until you press Ctrl+C:</p>
+<pre><code class="language-shell">dct serve
+</code></pre>
+<details>
+<summary>Hint</summary>
+<p>Add the query under <code>queries:</code>, with the name the KPI asks for. Group the order items by month (<code>date_trunc('month', ordered_at)</code>), sort by revenue from the largest and keep one row. DuckDB's <code>strftime(..., '%B')</code> turns a date into the month's name.</p>
+</details>
+<details>
+<summary>Stuck?</summary>
+<pre><code class="language-yaml">  best_month:
+    sql: |
+      select strftime(date_trunc('month', ordered_at), '%B') as month, sum(product_price) as revenue
+      from {{ ref('order_items') }}
+      group by date_trunc('month', ordered_at)
+      order by revenue desc
+      limit 1
+</code></pre>
+</details>
+<blockquote>
+<p><strong>Crumb 1:</strong> a word, the month the KPI shows.</p>
+</blockquote><form class="answer" data-day="8" data-part="part1"><label>Crumb 1</label><input autocomplete="off" placeholder="your answer"><button>Check</button><p class="msg"></p></form>
+<p class="lock-note" id="part2-lock">Part 2 appears once you have found crumb 1.</p><section id="part2" hidden><h2>Part 2: Where the window gets its numbers</h2>
+<p>Greisse's question is about lineage: which models feed the board? dbt knows the lineage of everything it builds, but a dashboard lives outside the project, unless you tell dbt about it. That's what an <a href="https://docs.getdbt.com/docs/build/exposures">exposure</a> is: a node in the lineage that stands for something downstream of your models, such as a dashboard.</p>
+<p><code>dct exposures</code> writes one exposure for each board that uses <code>ref()</code>, in <code>models/dbt_charts/exposures.yml</code>. Run it, and open the file. Then ask dbt which <strong>models</strong> the window depends on, all the way up. <a href="https://docs.getdbt.com/reference/commands/list"><code>dbt ls</code></a> with a <code>+</code> in front of a selector lists a node's ancestors, and an exposure is selected as <code>exposure:&lt;name&gt;</code>.</p>
+<details>
+<summary>Hint</summary>
+<p>The exposure is named after the board file: <code>window</code>. <code>dbt ls --select &quot;+exposure:window&quot;</code> lists every ancestor, including tests and sources. <code>--resource-type model</code> keeps only the models. Keep the quotes: some shells treat <code>+</code> and <code>:</code> specially.</p>
+</details>
+<blockquote>
+<p><strong>Crumb 2:</strong> a number, how many models the window board depends on.</p>
+</blockquote><form class="answer" data-day="8" data-part="part2"><label>Crumb 2</label><input autocomplete="off" placeholder="your answer"><button>Check</button><p class="msg"></p></form>
+<p>Now that the board is part of the project, the Guild's rulebook can see it too. Run <code>dbt check</code>: a governance rule, <code>fct_exposures_dependent_on_private_models</code>, says the window reads models that aren't public. Public <a href="https://docs.getdbt.com/docs/mesh/govern/model-access">access</a> is a promise to <em>other</em> dbt projects that build on a model, and the rulebook then expects a contract and documentation for every column. Nobody else builds on this shop's models, so Greisse rules that this rule doesn't apply here. Switch it off in <code>dbt_project.yml</code>, next to the other rulings from day 6, under <code>governance</code>. <code>dbt check</code> is then clean again.</p>
+</section><section id="after" hidden><hr />
+<h2>One more thing</h2>
+<p>The board goes up at noon, as the Christmas Village opens. People stop to look: the shop's takings climbing day after day since September, the golden day marked on the line, and, at the top of the table, the coffee everyone orders with their jaffle. Someone takes a photo.</p>
+<p>By the evening the photo has gone round every jaffle forum there is. Late that night a message arrives from Marseille, signed with a single letter Jairko has seen before:</p>
+<p><em>&quot;Pretty charts. Your toast is pale. Come and see real ovens. — E.&quot;</em></p>
+<p>Jairko books a flight. Greisse says it's a bad idea, then turns up at the airport anyway, &quot;for inspection purposes&quot;, and goes as far as the gate. Someone has to keep the shop running.</p>
+<h2>What you just did</h2>
+<p>You built a dashboard as code: a YAML file in the dbt project, reviewed like a model, with SQL that uses <code>ref()</code> and runs on the dbt profile. <code>dct render --format text</code> checked it without opening a browser, and <code>dct serve</code> showed it.</p>
+<p>Then you put the board into dbt's lineage as an exposure. dbt now knows the window exists and which models it reads, so a change upstream can be traced to the board, and rules like the evaluator's can inspect it like any other node.</p>
+<h2>Go further</h2>
+<ul>
+<li>Boards are code, so they can go through CI like your models. <code>dct validate charts/</code> checks every board's YAML, query names and <code>ref()</code>s without running a query (it warns that it can't check the columns of models written with <code>select *</code>, which the jaffle-shop models are). <code>dct exposures --check</code> fails when a board changed and the exposures file wasn't regenerated. <code>dct init ci</code> writes a GitHub Actions workflow that runs the checks on every pull request.</li>
+<li>Follow the lineage the other way: <code>dbt ls --select &quot;stg_products+&quot;</code> now ends with the window.</li>
+<li>Make one of the board's models public (<code>access: public</code> in its <code>config:</code>) and switch the rule back on. Read what the rulebook asks for next.</li>
+<li><code>dct examples</code> lists complete example boards, and the <a href="https://docs.dbtcharts.com/quick-guide">quick guide</a> covers every chart type.</li>
+</ul>
+</section><div class="pager"><a href="day-07.html">← Day 7</a><a href="day-09.html">Day 9 →</a></div></main><aside class="community"><div class="in"><h2>Stuck, want to share, or want to dive deeper?</h2>
+<p>The dbt Community is where people swap tips, ask questions and show off their toasties. The Advent of dbt has its own channel there.</p>
+<p class="cta"><a class="btn primary" href="https://www.getdbt.com/community">Join the dbt Community</a>
+<a class="btn" href="https://getdbt.slack.com/archives/C0CMJGLNB25/p1796109978861259">Open #advent-of-dbt &rarr;</a></p>
+<p class="meta">Already in the dbt Community Slack? The second button takes you straight to the channel.</p></div></aside><script>window.AOD={"year": 2026, "salt": "9a6bd8808018ca337403185d9c420c35", "reveal": false, "hashes": {"1": {"part1": "0025fe17df097d611a9e68a84a8c0516d5ff046c1276b9126f9a7ff4a94b89f5", "part2": "79b48816139005e707388c690d3e42147f7689560079c22f2d38836fc9a66c79"}, "2": {"part1": "a947c1359a8a13b5c8f0c266b4e5e741d4a0bfebc12a144caa48422e5018bd18", "part2": "29d8927e5156e6dff3f56247cb234de3de80b2ffdb9fe57d3219ca9f08aa638d"}, "3": {"part1": "7f07eff03e2e399bf73124eae83792c6d5a03edb043d419b955f45d227e578ee", "part2": "f2732342b7b0965d269ea0c0da2b2c93a1608336b509cfdbe7f09c12ed4c2c29"}, "4": {"part1": "9bee5ddbe05a9752533e5082f4d2977bbe60c6b10397d98ee73a5003f594de6f", "part2": "bea5a7239095ae597a40a9a15eee910bb5604fd521140e290797c41e245913a7"}, "5": {"part1": "4fc5fa517c2652453cb9ec495a278c9a36a899b522d04e4f143ac5f4c63625b8", "part2": "6b4f5c55d8d33e9ef2f78b6426e96f06a14b4d2246c612a78b606f69ad4b884e"}, "6": {"part1": "a48e457081d74c565a6eb69944e3efa8d5e92c55e200f8b91431d11b60bf1560", "part2": "4211a09c0f9d0c5ac8377c168c3508e92948d1b26bc2d68c23328015e19bf54f"}, "7": {"part1": "e9db554737db50dd2b280009d9cfc3210945775b3c3e42000e3fba50b3db8a0c", "part2": "21050e3902c5504bf836b8d24e647780f3a0fb5b0e6bf8c79c22c8870ed68072"}, "8": {"part1": "1be2573da609bd06f8641a769c831055879a3f386274f853bcf7570c882ea443", "part2": "99fa89c53e692fd39dba3187fae1931c334f0f69d879f2fd0f741249ad663373"}, "9": {"part1": "79a763f42912e7f66c831340f05536df13c1301f6baef076437526d6b49dc615", "part2": "5be2ad6bad709912c784aebfd06e23d972cb221b6b54a0e2d20b338756279ade"}}};</script><script src="static/app.js"></script></body></html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Greisse Checks the Place · Advent of dbt</title><link rel="stylesheet" href="static/style.css"></head>
+<body data-day="5">
+<header class="top"><div class="in"><a class="brand" href="index.html">🥪 Advent of dbt</a>
+<a href="index.html">Calendar</a><a href="start-here.html">Start here</a></div></header>
+<main><p class="meta">Day 5 of 12 · Mon Dec 7 · dbt check, checks/</p><h1>Greisse Checks the Place</h1><details data-walkthrough="4"><summary>Show day 4's solution</summary><p>Nothing in the project changes today, so <code>day-04-solution</code> has the same files as <code>day-04-start</code>.</p>
+<p><strong>Crumb 1: 30.</strong> The <code>models</code> table has one row per model in the project, so this gives the crumb:</p>
+<pre><code class="language-shell">dbt show --inline &quot;select count(*) as n from {{ info_schema('models') }}&quot;
+</code></pre>
+<p>That's every model in <code>models/</code>: the staging models, the marts, the intern's twelve, the founder's <code>crumb_report</code> and today's <code>revenue_by_filling</code> with the two models behind it. Packages like <code>dbt_utils</code> bring macros and no models, so they add nothing.</p>
+<p><strong>Crumb 2: 3.</strong> <code>filling_origin</code> in <code>revenue_by_filling</code> is copied from the <code>fillings</code> model, which copies it from <code>stg_supplier_ledger</code>, which copies it from the <code>supplier_ledger</code> seed. That is 3 columns upstream, counting the seed's column as the last one. VS Code draws this chain whole, the docs site shows it one level at a time, and the query in the second hint counts it.</p>
+<p>Columns that are only scanned, such as the join key <code>product_id</code>, are left out of that trail: they decide which rows come out, but their values don't flow into <code>filling_origin</code>. The same query without the <code>&lt;&gt; 'scan'</code> filter finds more, and the second &quot;Go further&quot; item is about that.</p>
+<p>The ledger has 5 rows, all signed <em>E.</em> in Marseille.</p>
+</details><h2>The story</h2>
+<p>A knock at the shop door, right at opening time. It's <strong>Greisse</strong>, the inspector from the Philadelphia Jaffle Guild, whom Jairko was warned about on day 2: sharp-eyed and fair, with a laminated rulebook. She has heard the shop is &quot;building something unlicensed&quot;, and she has brought a clipboard.</p>
+<p>She walks straight to the whiteboard, points at the intern's twelve models and asks the one question Jairko can't answer for all of them: &quot;Who owns these?&quot; He has quietly adopted seven, and they carry his name. The other five belong to nobody.</p>
+<p>Nobody does. Greisse doesn't want an answer for today. She wants a rule that makes the question impossible next time, and she doesn't want to be the one enforcing it. &quot;Write it down,&quot; she says, &quot;so the computer checks it, not me.&quot;</p>
+<h2>Get today's starter</h2>
+<pre><code class="language-shell">git fetch --tags --force
+git checkout -f day-05-start
+git clean -fd
+</code></pre>
+<blockquote class="aside">
+<p><strong>Careful: this replaces your working copy.</strong> <code>git checkout -f</code> throws away your changes to the project's files, and <code>git clean -fd</code> deletes any file you added or renamed. Together they leave the project exactly like the day 5 starter. Copy anything you want to keep first, including any notes or markdown files in the project folder: they are deleted too.</p>
+</blockquote>
+<p>No git? Download <a href="https://github.com/dbt-labs/advent-of-dbt/archive/refs/tags/day-05-start.zip">day-05-start.zip</a>.</p>
+<p>Then install the packages and build the project, so your database matches the starter:</p>
+<pre><code class="language-shell">dbt deps
+dbt build
+</code></pre>
+<h2>Part 1: Every model needs an owner</h2>
+<p>dbt v2 can enforce rules like Greisse's itself, with <a href="https://docs.getdbt.com/docs/build/checks"><strong>checks</strong></a>. A check is a SQL query over the information schema you met yesterday, saved as a <code>.sql</code> file in the <code>checks/</code> folder. It returns <strong>one row per violation</strong>, so a query that returns no rows passes.</p>
+<p>The starter has one to learn from, <code>checks/no_disabled_models.sql</code>. Read it, then run all the checks with <a href="https://docs.getdbt.com/reference/commands/check"><code>dbt check</code></a>:</p>
+<pre><code class="language-shell">dbt check
+</code></pre>
+<p>It passes. In this project, an owner is recorded in a model's config as <a href="https://docs.getdbt.com/reference/resource-configs/meta"><code>meta</code></a><code>: {owner: ...}</code>: the staging models and the marts already have one, set for the whole folder in <code>dbt_project.yml</code>, and so do seven of the intern's models, set one by one. The information schema's <code>models</code> view has a <code>meta</code> column that holds it.</p>
+<p>Write a check called <code>models_have_an_owner</code> that returns every model without an owner. Then run just that check by its name:</p>
+<pre><code class="language-shell">dbt check models_have_an_owner
+</code></pre>
+<details>
+<summary>Hint</summary>
+<p>Create <code>checks/models_have_an_owner.sql</code>. It selects <code>unique_id</code>, <code>name</code> and <code>original_file_path</code> from <code>{{ info_schema('models') }}</code>, and filters the rows. In DuckDB, <code>meta -&gt;&gt; 'owner'</code> reads the <code>owner</code> key of the JSON in <code>meta</code>, and gives nothing (null) if the key isn't there.</p>
+</details>
+<blockquote>
+<p><strong>Crumb 1:</strong> a number, the count of models without an owner.</p>
+</blockquote><form class="answer" data-day="5" data-part="part1"><label>Crumb 1</label><input autocomplete="off" placeholder="your answer"><button>Check</button><p class="msg"></p></form>
+<p>Before you fix anything, try the build:</p>
+<pre><code class="language-shell">dbt build
+</code></pre>
+<p>It refuses to run: a failing check stops <code>dbt build</code> before it builds a single model, which is exactly what Greisse asked for. Now fix it: give the intern's models an owner, the way the other folders have one (a setting for the whole <code>intern</code> folder will do), until <code>dbt check</code> is silent and <code>dbt build</code> runs again.</p>
+<p class="lock-note" id="part2-lock">Part 2 appears once you have found crumb 1.</p><section id="part2" hidden><h2>Part 2: The three-word rule</h2>
+<p>Greisse isn't done. Her second rule is about names, because she can't tell what <code>intern_final_final_v2</code> is for: <strong>a model's name may have at most three words</strong>, counting the parts between the underscores. So <code>stg_order_items</code> is fine, and <code>intern_orders_by_day</code> is not.</p>
+<p>Write a second check, <code>model_names_are_short</code>, that returns every model that breaks the rule. This time you don't need to be told where to look, but the <a href="https://docs.getdbt.com/reference/info-schema">information schema reference</a> lists the columns of each view.</p>
+<blockquote>
+<p><strong>Crumb 2:</strong> a number, the count of models whose name has more than three words.</p>
+</blockquote><form class="answer" data-day="5" data-part="part2"><label>Crumb 2</label><input autocomplete="off" placeholder="your answer"><button>Check</button><p class="msg"></p></form>
+<details>
+<summary>Hint</summary>
+<p>In DuckDB, <code>len(string_split(name, '_'))</code> gives the number of parts in a name.</p>
+</details>
+<p>Greisse won't leave until the build itself refuses to run while a rule is broken, and with a failing check it already does. Rename the models that break the rule until <code>dbt check</code> is silent and <code>dbt build</code> is green again. Nothing else refers to them, so renaming the file is enough (<code>dbt build</code> will tell you if you're wrong).</p>
+</section><section id="after" hidden><hr />
+<h2>One more thing</h2>
+<p>Greisse reads the checks, runs them, and, for the first time since she walked in, almost smiles. Then she turns to leave and sees the stained <code>dbt_project.yml</code> open on Jairko's screen: the first line is a comment about a toast stain, shaped a bit like a thumb.</p>
+<p>She stops. She goes quiet. &quot;I know that stain,&quot; she says. And she leaves before Jairko can ask what she means.</p>
+<h2>What you just did</h2>
+<p>A <strong>check</strong> turns a rule about your project into a query over the information schema. Nobody has to remember the rule or read every file to enforce it: <code>dbt check</code> runs them all, and <code>dbt build</code> runs them first and stops if one fails. By default a failing check is an error. You can make a check advisory instead, which you'll see below.</p>
+<p>Checks only look at metadata (model names, configs, owners, lineage), never at your data, so they run locally in a moment, with no warehouse credentials. That makes them the right place for the rules a team agrees on once and never wants to debate again.</p>
+<h2>Go further</h2>
+<ul>
+<li>Make your owner check advisory: in <code>dbt_project.yml</code>, add <code>checks:</code>, then <code>jaffle_shop:</code>, then <code>models_have_an_owner:</code> with <code>+severity: warn</code> under it. Remove an owner and run <code>dbt build</code>. It now warns and carries on.</li>
+<li>Write a third rule: every model needs a description. Which columns of the <code>models</code> view would you use?</li>
+<li>Read <a href="https://docs.getdbt.com/docs/build/checks">Checks</a> and the <a href="https://docs.getdbt.com/reference/commands/check"><code>dbt check</code> reference</a>.</li>
+</ul>
+</section><div class="pager"><a href="day-04.html">← Day 4</a><a href="day-06.html">Day 6 →</a></div></main><aside class="community"><div class="in"><h2>Stuck, want to share, or want to dive deeper?</h2>
+<p>The dbt Community is where people swap tips, ask questions and show off their toasties. The Advent of dbt has its own channel there.</p>
+<p class="cta"><a class="btn primary" href="https://www.getdbt.com/community">Join the dbt Community</a>
+<a class="btn" href="https://getdbt.slack.com/archives/C0CMJGLNB25/p1796109978861259">Open #advent-of-dbt &rarr;</a></p>
+<p class="meta">Already in the dbt Community Slack? The second button takes you straight to the channel.</p></div></aside><script>window.AOD={"year": 2026, "salt": "9a6bd8808018ca337403185d9c420c35", "reveal": false, "hashes": {"1": {"part1": "0025fe17df097d611a9e68a84a8c0516d5ff046c1276b9126f9a7ff4a94b89f5", "part2": "79b48816139005e707388c690d3e42147f7689560079c22f2d38836fc9a66c79"}, "2": {"part1": "a947c1359a8a13b5c8f0c266b4e5e741d4a0bfebc12a144caa48422e5018bd18", "part2": "29d8927e5156e6dff3f56247cb234de3de80b2ffdb9fe57d3219ca9f08aa638d"}, "3": {"part1": "7f07eff03e2e399bf73124eae83792c6d5a03edb043d419b955f45d227e578ee", "part2": "f2732342b7b0965d269ea0c0da2b2c93a1608336b509cfdbe7f09c12ed4c2c29"}, "4": {"part1": "9bee5ddbe05a9752533e5082f4d2977bbe60c6b10397d98ee73a5003f594de6f", "part2": "bea5a7239095ae597a40a9a15eee910bb5604fd521140e290797c41e245913a7"}, "5": {"part1": "4fc5fa517c2652453cb9ec495a278c9a36a899b522d04e4f143ac5f4c63625b8", "part2": "6b4f5c55d8d33e9ef2f78b6426e96f06a14b4d2246c612a78b606f69ad4b884e"}, "6": {"part1": "a48e457081d74c565a6eb69944e3efa8d5e92c55e200f8b91431d11b60bf1560", "part2": "4211a09c0f9d0c5ac8377c168c3508e92948d1b26bc2d68c23328015e19bf54f"}, "7": {"part1": "e9db554737db50dd2b280009d9cfc3210945775b3c3e42000e3fba50b3db8a0c", "part2": "21050e3902c5504bf836b8d24e647780f3a0fb5b0e6bf8c79c22c8870ed68072"}, "8": {"part1": "1be2573da609bd06f8641a769c831055879a3f386274f853bcf7570c882ea443", "part2": "99fa89c53e692fd39dba3187fae1931c334f0f69d879f2fd0f741249ad663373"}, "9": {"part1": "79a763f42912e7f66c831340f05536df13c1301f6baef076437526d6b49dc615", "part2": "5be2ad6bad709912c784aebfd06e23d972cb221b6b54a0e2d20b338756279ade"}}};</script><script src="static/app.js"></script></body></html>

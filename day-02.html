@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Intern's Recipes · Advent of dbt</title><link rel="stylesheet" href="static/style.css"></head>
+<body data-day="2">
+<header class="top"><div class="in"><a class="brand" href="index.html">🥪 Advent of dbt</a>
+<a href="index.html">Calendar</a><a href="start-here.html">Start here</a></div></header>
+<main><p class="meta">Day 2 of 12 · Wed Dec 2 · dbt format, dbt lint</p><h1>The Intern's Recipes</h1><details data-walkthrough="1"><summary>Show day 1's solution</summary><p><strong>Crumb 1: 15344.</strong> The <code>orders</code> model has one row per order in the Philly store's data. Counting them gives the crumb:</p>
+<pre><code class="language-shell">dbt show --inline &quot;select count(*) as n from {{ ref('orders') }}&quot;
+</code></pre>
+<p><strong>Crumb 2: line 14.</strong> With strict static analysis, dbt compares every column a model asks for with the columns that exist, and stops before running anything:</p>
+<pre><code class="language-text">[error] [UnresolvedIdentifier (dbt0227)]: No column golden_crums found. Available are notes.golden_crumbs, notes.note_id, notes.note, notes.recipe_step
+  --&gt; models/marts/crumb_report.sql:14:9
+</code></pre>
+<p>The two numbers after the file name are the line (the crumb) and the column. The model asks for <code>golden_crums</code>, and the seed has <code>golden_crumbs</code>.</p>
+<p><strong>The fix.</strong> Change <code>golden_crums</code> to <code>golden_crumbs</code> in the model. The seed is correct, so leave it alone. Then <code>dbt build --static-analysis strict</code> is green. Without the flag, dbt only finds the typo when the database tries to run the SQL.</p>
+<p>The solution tag also sets <code>+static_analysis: strict</code> for the seeds and the models in <code>dbt_project.yml</code>, as described above. From day 2 on, a plain <code>dbt build</code> is strict, with no flag.</p>
+<p>To see the changes in the solution tag: <code>git diff day-01-start day-01-solution</code>.</p>
+</details><h2>The story</h2>
+<p>The night-shift intern &quot;helped&quot; by pushing twelve models overnight. Mixed tabs and spaces, <code>select *</code> everywhere, a CTE called <code>final_final_v2_REAL_USE_THIS</code>. All of them work, and none of them can be read.</p>
+<p>Jairko wants them tidy before <strong>Greisse</strong> sees them. Greisse is the inspector from the Philadelphia Jaffle Guild. She is sharp-eyed and fair, carries a laminated rulebook, and word is that she's about to visit the shop and look over its SQL.</p>
+<h2>Get today's starter</h2>
+<p>If you finished day 1, your project already has everything except the intern's models. The quickest way to get them:</p>
+<pre><code class="language-shell">git fetch --tags --force
+git checkout -f day-02-start
+git clean -fd
+</code></pre>
+<blockquote class="aside">
+<p><strong>Careful: this replaces your working copy.</strong> <code>git checkout -f</code> throws away your changes to the project's files, and <code>git clean -fd</code> deletes any file you added or renamed. Together they leave the project exactly like the day 2 starter. Copy anything you want to keep first, including any notes or markdown files in the project folder: they are deleted too.</p>
+</blockquote>
+<p>No git? Download <a href="https://github.com/dbt-labs/advent-of-dbt/archive/refs/tags/day-02-start.zip">day-02-start.zip</a>.</p>
+<p>Then install the packages and build the project, so your database matches the starter:</p>
+<pre><code class="language-shell">dbt deps
+dbt build
+</code></pre>
+<h2>Part 1: Straight lines</h2>
+<p>The intern's models are in <code>models/intern/</code>. Before you change anything, open a couple of them (<code>intern_final_final_v2.sql</code> is the messiest) so you know what &quot;before&quot; looks like. If you don't use git, also copy the <code>models/intern</code> folder somewhere outside the project now (in your file manager), so you have the &quot;before&quot; to compare with.</p>
+<p>dbt can tell you what it would reformat without touching a file. Try that first:</p>
+<pre><code class="language-shell">dbt format --check
+</code></pre>
+<p>It fails on purpose and lists every file that needs formatting. Now let <a href="https://docs.getdbt.com/reference/commands/format"><code>dbt format</code></a> reformat the project for real:</p>
+<pre><code class="language-shell">dbt format
+</code></pre>
+<p>Then open the same files again and compare. Look at what changed, and also at what didn't: the SQL does the same thing as before, and a few things are still not tidy. Part 2 is about those.</p>
+<details>
+<summary>Hint</summary>
+<p>To see every change line by line, with git: <code>git diff models/intern</code> (and <code>git status</code> lists the files that changed). Your editor's source-control panel shows the same thing side by side.</p>
+<p>Without a git repo, compare against your copy: in VS Code, select a file from each folder, right-click and choose <strong>Compare Selected</strong>. If git is installed, <code>git diff --no-index &lt;your copy&gt; models/intern</code> works even outside a repo.</p>
+</details>
+<blockquote>
+<p><strong>Crumb 1:</strong> the number of files <code>dbt format</code> changed.</p>
+</blockquote><form class="answer" data-day="2" data-part="part1"><label>Crumb 1</label><input autocomplete="off" placeholder="your answer"><button>Check</button><p class="msg"></p></form>
+<p class="lock-note" id="part2-lock">Part 2 appears once you have found crumb 1.</p><section id="part2" hidden><h2>Part 2: The rulebook</h2>
+<p>Formatting fixes layout. It doesn't fix style rules, like keyword case or aliases. <a href="https://docs.getdbt.com/reference/commands/lint">Lint</a> the intern's folder:</p>
+<pre><code class="language-shell">dbt lint models/intern
+</code></pre>
+<p>The summary line at the end says how many warnings and errors it found.</p>
+<blockquote>
+<p><strong>Crumb 2:</strong> the number of <strong>errors</strong> the first lint reports (after formatting, before you fix anything).</p>
+</blockquote><form class="answer" data-day="2" data-part="part2"><label>Crumb 2</label><input autocomplete="off" placeholder="your answer"><button>Check</button><p class="msg"></p></form>
+<p>Note your crumb, then fix the errors. You can leave the warnings for later. You could fix the errors by hand, but dbt can do it for you:</p>
+<pre><code class="language-shell">dbt lint --fix models/intern
+</code></pre>
+<p><code>--fix</code> rewrites the files, so read the result before you trust it (<code>git diff</code> or your editor's source-control panel shows every change). You're done when <code>dbt lint models/intern</code> reports no errors and <code>dbt build --static-analysis strict</code> is still green.</p>
+</section><section id="after" hidden><hr />
+<h2>What you just did</h2>
+<p><code>dbt format</code> rewrites layout: indentation, line breaks, spacing. It never changes what the SQL means. <code>dbt lint</code> checks style rules, like keyword case, <code>select *</code> and aliases, and <code>--fix</code> applies the fixes it is sure about. Both read the rules from the <code>.sqlfluff</code> file at the root of the project, so the whole team gets the same style.</p>
+<h2>Go further</h2>
+<ul>
+<li><code>--fix</code> left some warnings. Fix a few by hand and see why dbt doesn't change those automatically.</li>
+<li>Run <code>dbt format --check</code> again now that everything is formatted. It passes. It exits with an error whenever a file would be reformatted, which is how you'd enforce formatting in CI.</li>
+<li>Read the <a href="https://docs.getdbt.com/reference/commands/format"><code>dbt format</code> reference</a>.</li>
+</ul>
+</section><div class="pager"><a href="day-01.html">← Day 1</a><a href="day-03.html">Day 3 →</a></div></main><aside class="community"><div class="in"><h2>Stuck, want to share, or want to dive deeper?</h2>
+<p>The dbt Community is where people swap tips, ask questions and show off their toasties. The Advent of dbt has its own channel there.</p>
+<p class="cta"><a class="btn primary" href="https://www.getdbt.com/community">Join the dbt Community</a>
+<a class="btn" href="https://getdbt.slack.com/archives/C0CMJGLNB25/p1796109978861259">Open #advent-of-dbt &rarr;</a></p>
+<p class="meta">Already in the dbt Community Slack? The second button takes you straight to the channel.</p></div></aside><script>window.AOD={"year": 2026, "salt": "9a6bd8808018ca337403185d9c420c35", "reveal": false, "hashes": {"1": {"part1": "0025fe17df097d611a9e68a84a8c0516d5ff046c1276b9126f9a7ff4a94b89f5", "part2": "79b48816139005e707388c690d3e42147f7689560079c22f2d38836fc9a66c79"}, "2": {"part1": "a947c1359a8a13b5c8f0c266b4e5e741d4a0bfebc12a144caa48422e5018bd18", "part2": "29d8927e5156e6dff3f56247cb234de3de80b2ffdb9fe57d3219ca9f08aa638d"}, "3": {"part1": "7f07eff03e2e399bf73124eae83792c6d5a03edb043d419b955f45d227e578ee", "part2": "f2732342b7b0965d269ea0c0da2b2c93a1608336b509cfdbe7f09c12ed4c2c29"}, "4": {"part1": "9bee5ddbe05a9752533e5082f4d2977bbe60c6b10397d98ee73a5003f594de6f", "part2": "bea5a7239095ae597a40a9a15eee910bb5604fd521140e290797c41e245913a7"}, "5": {"part1": "4fc5fa517c2652453cb9ec495a278c9a36a899b522d04e4f143ac5f4c63625b8", "part2": "6b4f5c55d8d33e9ef2f78b6426e96f06a14b4d2246c612a78b606f69ad4b884e"}, "6": {"part1": "a48e457081d74c565a6eb69944e3efa8d5e92c55e200f8b91431d11b60bf1560", "part2": "4211a09c0f9d0c5ac8377c168c3508e92948d1b26bc2d68c23328015e19bf54f"}, "7": {"part1": "e9db554737db50dd2b280009d9cfc3210945775b3c3e42000e3fba50b3db8a0c", "part2": "21050e3902c5504bf836b8d24e647780f3a0fb5b0e6bf8c79c22c8870ed68072"}, "8": {"part1": "1be2573da609bd06f8641a769c831055879a3f386274f853bcf7570c882ea443", "part2": "99fa89c53e692fd39dba3187fae1931c334f0f69d879f2fd0f741249ad663373"}, "9": {"part1": "79a763f42912e7f66c831340f05536df13c1301f6baef076437526d6b49dc615", "part2": "5be2ad6bad709912c784aebfd06e23d972cb221b6b54a0e2d20b338756279ade"}}};</script><script src="static/app.js"></script></body></html>

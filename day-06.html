@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Guild Rulebook · Advent of dbt</title><link rel="stylesheet" href="static/style.css"></head>
+<body data-day="6">
+<header class="top"><div class="in"><a class="brand" href="index.html">🥪 Advent of dbt</a>
+<a href="index.html">Calendar</a><a href="start-here.html">Start here</a></div></header>
+<main><p class="meta">Day 6 of 12 · Tue Dec 8 · dbt-project-evaluator v2</p><h1>The Guild Rulebook</h1><details data-walkthrough="5"><summary>Show day 5's solution</summary><p><strong>Crumb 1: 5.</strong> The check is a query on the <code>models</code> view, keeping the models whose <code>meta</code> has no owner:</p>
+<pre><code class="language-sql">select unique_id, name, original_file_path
+from {{ info_schema('models') }}
+where enabled
+  and coalesce(meta -&gt;&gt; 'owner', '') = ''
+</code></pre>
+<p><code>dbt check models_have_an_owner</code> reports <code>failed with 5 violation(s)</code>: five of the intern's models. The other seven have an owner already, set model by model in <code>models/intern/_intern__models.yml</code>. Don't use the summary line at the end (<code>Finished 'check' with …</code>): it also counts warnings unrelated to the check.</p>
+<p>The fix is one setting, the same one the other folders use. In <code>dbt_project.yml</code>, under <code>models:</code> and <code>jaffle_shop:</code>, add <code>intern:</code> with <code>+meta:</code> and <code>owner: jairko</code>.</p>
+<p><strong>Crumb 2: 3.</strong> The check:</p>
+<pre><code class="language-sql">select unique_id, name, len(string_split(name, '_')) as words
+from {{ info_schema('models') }}
+where enabled
+  and len(string_split(name, '_')) &gt; 3
+</code></pre>
+<p>It finds <code>intern_final_final_v2</code>, <code>intern_orders_by_day</code> and <code>intern_food_vs_drinks</code>, each with four words. The solution tag renames them to <code>intern_segments</code>, <code>intern_daily_orders</code> and <code>intern_food_drinks</code>.</p>
+<p>To see the changes in the solution tag: <code>git diff day-05-start day-05-solution</code>.</p>
+</details><h2>The story</h2>
+<p>Greisse is back the next morning, and this time she doesn't knock. She puts a thick book on the counter: the <strong>Guild Rulebook</strong>, every rule the Philadelphia Jaffle Guild has ever written down about how a kitchen, and a project, should be kept. Yesterday's two rules were a start. Today, she says, they'll find out how the shop does against all of them.</p>
+<p>Fortunately the Guild publishes its rulebook as a dbt package, <code>dbt-project-evaluator</code>, so anyone can lean on the combined experience of thousands of dbt projects.</p>
+<h2>Get today's starter</h2>
+<pre><code class="language-shell">git fetch --tags --force
+git checkout -f day-06-start
+git clean -fd
+</code></pre>
+<blockquote class="aside">
+<p><strong>Careful: this replaces your working copy.</strong> <code>git checkout -f</code> throws away your changes to the project's files, and <code>git clean -fd</code> deletes any file you added or renamed. Together they leave the project exactly like the day 6 starter. Copy anything you want to keep first, including any notes or markdown files in the project folder: they are deleted too.</p>
+</blockquote>
+<p>No git? Download <a href="https://github.com/dbt-labs/advent-of-dbt/archive/refs/tags/day-06-start.zip">day-06-start.zip</a>.</p>
+<p>Then install the packages and build the project, so your database matches the starter:</p>
+<pre><code class="language-shell">dbt deps
+dbt build
+</code></pre>
+<h2>Part 1: Read the rulebook</h2>
+<p><a href="https://dbt-labs.github.io/dbt-project-evaluator/latest/"><code>dbt-project-evaluator</code></a> is a package, like <code>dbt_utils</code>, and almost all of it is checks, the kind you wrote yesterday: <a href="https://dbt-labs.github.io/dbt-project-evaluator/latest/rules/">nearly thirty rules</a> on modeling, testing, documentation, structure, performance and governance. Install it by adding it to your <a href="https://docs.getdbt.com/docs/build/packages"><code>packages.yml</code></a>, <strong>pinned to version 2.0.3</strong>, so that everyone sees the same results:</p>
+<pre><code class="language-yaml">  - package: dbt-labs/dbt_project_evaluator
+    version: 2.0.3
+</code></pre>
+<p>Then install it and run every check:</p>
+<pre><code class="language-shell">dbt deps
+dbt check
+</code></pre>
+<p>The Guild's rules are advisory: they report, but they don't stop the build. Each check that found something prints a line like <code>check 'fct_undocumented_models' found with N violation(s)</code>, followed by a table of what it found.</p>
+<p>How many of the Guild's rules does the shop break? In other words, how many checks found something?</p>
+<blockquote>
+<p><strong>Crumb 1:</strong> a number, the count of checks that found something. (Don't use the line at the end, <code>Finished 'check' with … warnings</code>. It counts other warnings too.)</p>
+</blockquote><form class="answer" data-day="6" data-part="part1"><label>Crumb 1</label><input autocomplete="off" placeholder="your answer"><button>Check</button><p class="msg"></p></form>
+<p class="lock-note" id="part2-lock">Part 2 appears once you have found crumb 1.</p><section id="part2" hidden><h2>Part 2: Rulings</h2>
+<p>That's a lot of findings for a small shop, and Greisse admits that not all of them make sense for a jaffle shop. She gives three rulings:</p>
+<ol>
+<li><strong>The intern's folder is being retired</strong>, so there is no point inspecting it.</li>
+<li><strong>This shop keeps plain names and a flat layout</strong>, so the <a href="https://dbt-labs.github.io/dbt-project-evaluator/latest/rules/structure/"><strong>structure</strong> rules</a> (names, folders and directories) don't apply.</li>
+<li><strong>The shop's sources are seed files</strong>, which never get any fresher, so the check that asks for <a href="https://dbt-labs.github.io/dbt-project-evaluator/latest/rules/testing/"><strong>source freshness</strong></a> doesn't apply.</li>
+</ol>
+<p>Apply the three rulings to the package, in <code>dbt_project.yml</code>, and nothing else. The package documents how to <a href="https://dbt-labs.github.io/dbt-project-evaluator/latest/customization/excluding-packages-and-paths/">exclude paths</a> and how to <a href="https://dbt-labs.github.io/dbt-project-evaluator/latest/customization/customization/">disable checks</a>. Then run <code>dbt check</code> again. Count before you fix any of the findings that are left.</p>
+<details>
+<summary>Hint</summary>
+<p>The package has two ways to leave things out. To skip some files, set the variable <code>exclude_paths_from_project</code> to a list of paths. To switch rules off, use the <code>checks:</code> section like any other resource config: <code>+enabled: false</code> on <code>structure</code> turns off the whole category, and on a single check, like <code>fct_sources_without_freshness</code> (in the <code>testing</code> category), turns off that one. Here are both, with the three rulings:</p>
+<pre><code class="language-yaml">vars:
+  exclude_paths_from_project: [&quot;models/intern/&quot;]
+
+checks:
+  dbt_project_evaluator:
+    structure:
+      +enabled: false
+    testing:
+      fct_sources_without_freshness:
+        +enabled: false
+</code></pre>
+<p>The package documents both in <a href="https://dbt-labs.github.io/dbt-project-evaluator/latest/customization/excluding-packages-and-paths/">Excluding packages and paths</a> and <a href="https://dbt-labs.github.io/dbt-project-evaluator/latest/customization/customization/">Disabling checks</a>.</p>
+</details>
+<blockquote>
+<p><strong>Crumb 2:</strong> a number, the total of the violations that are left after the three rulings. This time count the <strong>violations</strong>, not the checks: add up the <code>N</code> of each <code>found with N violation(s)</code> line.</p>
+</blockquote><form class="answer" data-day="6" data-part="part2"><label>Crumb 2</label><input autocomplete="off" placeholder="your answer"><button>Check</button><p class="msg"></p></form>
+<p>What's left is real: models with no primary-key test, models and sources with no description. The <a href="https://dbt-labs.github.io/dbt-project-evaluator/latest/rules/testing/">testing</a> and <a href="https://dbt-labs.github.io/dbt-project-evaluator/latest/rules/documentation/">documentation</a> rules explain what each one asks for. Fix them until <code>dbt check</code> has nothing to report, and <code>dbt build</code> is still green.</p>
+<details>
+<summary>Hint</summary>
+<p>A primary-key test is <code>unique</code> and <code>not_null</code> together, in <code>data_tests:</code> on the column that identifies each row. The tables of the findings show which models need one. The coverage lines clear by themselves once the models are tested and documented.</p>
+</details>
+</section><section id="after" hidden><hr />
+<h2>One more thing</h2>
+<p>When the last finding is gone, Greisse closes the book and doesn't pick it up. She stays at the counter for a while, then takes something out of her coat: a strip of card, folded small, covered in neat SQL, and torn along one edge.</p>
+<p>&quot;This isn't the Guild's,&quot; she says. &quot;I was the Old Toastmaster's apprentice. One of two. He tore the recipe card in half and gave us a half each, so that neither could make the Golden Jaffle alone. This is <strong>the cawd</strong>.&quot;</p>
+<p><em>Cawd</em>, Jairko mutters. <em>Code?</em></p>
+<p>&quot;And the other half is <strong>the dahtah</strong>.&quot;</p>
+<p><em>Dahtah. Data.</em> Code and data, torn in two.</p>
+<p>&quot;It went away with the other apprentice, a long time ago. I won't say his name.&quot;</p>
+<p>She doesn't have to. Jairko knows one letter that fits: the <strong>E.</strong> on the sticky note he pinned to the fridge on day 4.</p>
+<p>The strip of card is in your project too, in <code>cawd/recipe_cawd.sql</code>: read the first line.</p>
+<h2>What you just did</h2>
+<p><code>dbt-project-evaluator</code> shows what a package of checks can do. It put a whole rulebook of best practices on your project with one entry in <code>packages.yml</code>, and <code>dbt check</code> ran it in a second, with no warehouse. Because the rules are checks, you tuned them the same way as any other resource: with a variable that decides what is inspected, and with <code>+enabled</code> in <code>dbt_project.yml</code> that decides which rules apply.</p>
+<p>Most of all, you triaged. Not every finding is a bug, and a rule that doesn't fit your project is better switched off, on purpose and in writing, than left to warn forever until everyone ignores all of them. The ones that were left were real, and you fixed them.</p>
+<h2>Go further</h2>
+<ul>
+<li>A test is not the only way to deal with a finding. Take one of the primary-key tests you added out again, and instead <em>accept</em> that finding with an exception, using the <code>dbt_project_evaluator_exceptions</code> variable. Read how in the package's documentation on <a href="https://dbt-labs.github.io/dbt-project-evaluator/latest/customization/exceptions/">exceptions</a>. The finding goes away, but <code>dbt check</code> now reports something else. What, and why?</li>
+<li>Make one category blocking: set <code>+severity: error</code> on <code>testing</code> and see <code>dbt build</code> stop on a missing test.</li>
+<li>Run <code>dbt check fct_test_coverage</code> and read what the coverage rows measure.</li>
+<li>Read the <a href="https://dbt-labs.github.io/dbt-project-evaluator/latest/">package documentation</a>.</li>
+<li>Did <code>dbt deps</code> warn you about <code>AiProviderUnset</code> in Part 1? dbt found <a href="https://dbt-labs.github.io/dbt-project-evaluator/latest/skills/">agent skills</a> in the package. A skill is a set of instructions that a coding agent (Claude Code, Cursor, Codex...) reads when your request matches it. This package ships three: <code>using-dbt-project-evaluator</code> (run the checks, change thresholds, add exceptions, run them in CI), <code>fixing-dbt-project-evaluator-violations</code> (fix what <code>dbt check</code> reports, one rule at a time) and <code>migrating-dbt-project-evaluator-to-v2</code> (move a project from version 1). dbt installs them only once it knows which agent you use. Try <code>dbt deps --ai-provider claude</code>: it copies them into <code>.claude/skills/</code> (<code>cursor</code>, <code>codex</code> and the others use <code>.agents/skills/</code>). To keep the setting, put <code>ai_provider</code> under <code>flags:</code> in <code>dbt_project.yml</code>. Then open a <code>SKILL.md</code> file to see what your agent would be told. The skills are new files that git doesn't track, so the next day's <code>git clean -fd</code> deletes them, and <code>dbt deps</code> puts them back.</li>
+</ul>
+</section><div class="pager"><a href="day-05.html">← Day 5</a><a href="day-07.html">Day 7 →</a></div></main><aside class="community"><div class="in"><h2>Stuck, want to share, or want to dive deeper?</h2>
+<p>The dbt Community is where people swap tips, ask questions and show off their toasties. The Advent of dbt has its own channel there.</p>
+<p class="cta"><a class="btn primary" href="https://www.getdbt.com/community">Join the dbt Community</a>
+<a class="btn" href="https://getdbt.slack.com/archives/C0CMJGLNB25/p1796109978861259">Open #advent-of-dbt &rarr;</a></p>
+<p class="meta">Already in the dbt Community Slack? The second button takes you straight to the channel.</p></div></aside><script>window.AOD={"year": 2026, "salt": "9a6bd8808018ca337403185d9c420c35", "reveal": false, "hashes": {"1": {"part1": "0025fe17df097d611a9e68a84a8c0516d5ff046c1276b9126f9a7ff4a94b89f5", "part2": "79b48816139005e707388c690d3e42147f7689560079c22f2d38836fc9a66c79"}, "2": {"part1": "a947c1359a8a13b5c8f0c266b4e5e741d4a0bfebc12a144caa48422e5018bd18", "part2": "29d8927e5156e6dff3f56247cb234de3de80b2ffdb9fe57d3219ca9f08aa638d"}, "3": {"part1": "7f07eff03e2e399bf73124eae83792c6d5a03edb043d419b955f45d227e578ee", "part2": "f2732342b7b0965d269ea0c0da2b2c93a1608336b509cfdbe7f09c12ed4c2c29"}, "4": {"part1": "9bee5ddbe05a9752533e5082f4d2977bbe60c6b10397d98ee73a5003f594de6f", "part2": "bea5a7239095ae597a40a9a15eee910bb5604fd521140e290797c41e245913a7"}, "5": {"part1": "4fc5fa517c2652453cb9ec495a278c9a36a899b522d04e4f143ac5f4c63625b8", "part2": "6b4f5c55d8d33e9ef2f78b6426e96f06a14b4d2246c612a78b606f69ad4b884e"}, "6": {"part1": "a48e457081d74c565a6eb69944e3efa8d5e92c55e200f8b91431d11b60bf1560", "part2": "4211a09c0f9d0c5ac8377c168c3508e92948d1b26bc2d68c23328015e19bf54f"}, "7": {"part1": "e9db554737db50dd2b280009d9cfc3210945775b3c3e42000e3fba50b3db8a0c", "part2": "21050e3902c5504bf836b8d24e647780f3a0fb5b0e6bf8c79c22c8870ed68072"}, "8": {"part1": "1be2573da609bd06f8641a769c831055879a3f386274f853bcf7570c882ea443", "part2": "99fa89c53e692fd39dba3187fae1931c334f0f69d879f2fd0f741249ad663373"}, "9": {"part1": "79a763f42912e7f66c831340f05536df13c1301f6baef076437526d6b49dc615", "part2": "5be2ad6bad709912c784aebfd06e23d972cb221b6b54a0e2d20b338756279ade"}}};</script><script src="static/app.js"></script></body></html>

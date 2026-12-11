@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tracing the Ovens of Le Panier · Advent of dbt</title><link rel="stylesheet" href="static/style.css"></head>
+<body data-day="9">
+<header class="top"><div class="in"><a class="brand" href="index.html">🥪 Advent of dbt</a>
+<a href="index.html">Calendar</a><a href="start-here.html">Start here</a></div></header>
+<main><p class="meta">Day 9 of 12 · Fri Dec 11 · OpenTelemetry, traces</p><h1>Tracing the Ovens of Le Panier</h1><details data-walkthrough="8"><summary>Show day 8's solution</summary><p><strong>Crumb 1: January.</strong> The KPI's chart reads a query called <code>best_month</code>, which the draft didn't have, so <code>dct render</code> stops with <code>ERR-UNKNOWN-QUERY</code>. The solution adds:</p>
+<pre><code class="language-yaml">  best_month:
+    sql: |
+      select strftime(date_trunc('month', ordered_at), '%B') as month, sum(product_price) as revenue
+      from {{ ref('order_items') }}
+      group by date_trunc('month', ordered_at)
+      order by revenue desc
+      limit 1
+</code></pre>
+<p>and the KPI shows January. Counting <code>order_total</code> from <code>orders</code> instead, tax included, gives the same month.</p>
+<p><strong>Crumb 2: 7.</strong> After <code>dct exposures</code>, <code>dbt ls --select &quot;+exposure:window&quot; --resource-type model</code> lists 7 models: order_items, orders, products, stg_order_items, stg_orders, stg_products, stg_supplies. The board itself only names three of them with <code>ref()</code>; the others are their staging models, one level up (<code>stg_supplies</code> comes in through <code>order_items</code>, which adds each product's supply cost).</p>
+<p><code>dbt check</code> then flags 3 models in <code>fct_exposures_dependent_on_private_models</code>. The ruling, in <code>dbt_project.yml</code>:</p>
+<pre><code class="language-yaml">checks:
+  dbt_project_evaluator:
+    governance:
+      fct_exposures_dependent_on_private_models:
+        +enabled: false
+</code></pre>
+<p>The solution tag also commits <code>models/dbt_charts/exposures.yml</code>. To see the changes in the solution tag: <code>git diff day-08-start day-08-solution</code>.</p>
+</details><h2>The story</h2>
+<p>Le Panier is the oldest quarter of Marseille: steep streets, washing lines, and at the top of one crooked street, La Cuisine du Panier, the kitchen that signs every line of the shop's supplier ledger with an <em>E.</em> (day 4). The mistral, the cold wind of the south of France, is rattling the shutters.</p>
+<p>The cook who opens the door is <strong>El-hayass</strong>. He doesn't say hello. He says: &quot;You're the one with the pretty charts.&quot;</p>
+<p>His kitchen makes the fillings for Philly's jaffles, and he plans each night's bake with a few dbt models that he calls his ovens. They read Philly's orders: that's how the fillings have always arrived in the right amounts. But lately the bake takes far too long, and he can't tell which oven is slow. He copies the ovens onto Jairko's laptop. &quot;You brought the fancy tools. Find it.&quot;</p>
+<h2>Get today's starter</h2>
+<pre><code class="language-shell">git fetch --tags --force
+git checkout -f day-09-start
+git clean -fd
+</code></pre>
+<blockquote class="aside">
+<p><strong>Careful: this replaces your working copy.</strong> <code>git checkout -f</code> throws away your changes to the project's files, and <code>git clean -fd</code> deletes any file you added or renamed. Together they leave the project exactly like the day 9 starter. Copy anything you want to keep first, including any notes or markdown files in the project folder: they are deleted too.</p>
+</blockquote>
+<p>No git? Download <a href="https://github.com/dbt-labs/advent-of-dbt/archive/refs/tags/day-09-start.zip">day-09-start.zip</a>.</p>
+<p>Today's starter adds El-hayass's ovens, in <code>models/marseille/</code>. Install the packages:</p>
+<pre><code class="language-shell">dbt deps
+</code></pre>
+<p>You don't need MetricFlow or dbt charts today.</p>
+<h2>Part 1: Light the ovens</h2>
+<p>dbt v2 can record everything it does during a run as <a href="https://opentelemetry.io/docs/concepts/signals/traces/">OpenTelemetry</a> data, an open standard for traces and logs that observability tools understand. The main piece is the <strong>span</strong>: one piece of work, with a start and an end. Spans nest inside each other: the dbt invocation, then each phase of the run, then each node in that phase.</p>
+<p>Ask for the telemetry when you build, as a JSONL file and as a parquet file (<a href="https://docs.getdbt.com/reference/telemetry-observability">telemetry and observability</a>):</p>
+<pre><code class="language-shell">dbt build --otel-file-name otel.jsonl --otel-parquet-file-name otel.parquet
+</code></pre>
+<p><code>logs/otel.jsonl</code> has one JSON record per line, written while the run goes, so a tool can follow a run live. Open it and look at a few lines. <code>target/metadata/otel.parquet</code> holds the same records, written at the end of the run, and it is the one to query. <code>dbt show</code> can read it, because DuckDB reads parquet files directly:</p>
+<pre><code class="language-shell">dbt show --inline &quot;select record_type, event_type, count(*) from 'target/metadata/otel.parquet' group by all order by all&quot; --limit 30
+</code></pre>
+<p>If you have the <a href="https://duckdb.org/docs/installation/">DuckDB command line</a>, <code>duckdb -c &quot;&lt;the same query&gt;&quot;</code> from the project folder works too. Two things to know before you count anything:</p>
+<ul>
+<li><strong>Every span is written twice:</strong> a <code>SpanStart</code> record when it begins and a <code>SpanEnd</code> record when it ends, in <code>record_type</code>. Count one of the two.</li>
+<li>The details are in <code>attributes</code>, a struct: <code>attributes.phase</code>, <code>attributes.unique_id</code>, <code>attributes.node_type</code>...</li>
+</ul>
+<p>Like the loaves in El-hayass's kitchen, every node goes through stations, called phases: its recipe is written out (<strong>render</strong>: the Jinja becomes SQL), checked (<strong>analyze</strong>: the static analysis from day 1), and baked (<strong>run</strong>). Each node's work in a phase is a <code>NodeEvaluated</code> span. Not every node goes through every station.</p>
+<details>
+<summary>Hint</summary>
+<p>Keep the <code>SpanEnd</code> records whose <code>event_type</code> ends in <code>NodeEvaluated</code>, and look at the values of <code>attributes.phase</code>: the one you want is <code>EXECUTION_PHASE_ANALYZE</code>.</p>
+</details>
+<details>
+<summary>Stuck?</summary>
+<pre><code class="language-shell">dbt show --inline &quot;select count(*) from 'target/metadata/otel.parquet' where record_type = 'SpanEnd' and event_type like '%NodeEvaluated' and attributes.phase = 'EXECUTION_PHASE_ANALYZE'&quot;
+</code></pre>
+</details>
+<blockquote>
+<p><strong>Crumb 1:</strong> a number, how many nodes went through the analyze phase.</p>
+</blockquote><form class="answer" data-day="9" data-part="part1"><label>Crumb 1</label><input autocomplete="off" placeholder="your answer"><button>Check</button><p class="msg"></p></form>
+<p class="lock-note" id="part2-lock">Part 2 appears once you have found crumb 1.</p><section id="part2" hidden><h2>Part 2: The slow oven</h2>
+<p>Each node also has one <code>NodeProcessed</code> span, which covers all its phases. Its <code>attributes.duration_ms</code> is the time dbt spent actually working on the node. Don't use the span's own length (<code>end_time_unix_nano - start_time_unix_nano</code>) for this: it includes the time the node spent waiting for a free thread, which can make a fast model look slow.</p>
+<p>Find the model that took the longest. Your times won't match anyone else's, because every laptop is different, but the slow oven is slow on all of them.</p>
+<details>
+<summary>Hint</summary>
+<p>Keep the <code>SpanEnd</code> records of <code>NodeProcessed</code> spans where <code>attributes.node_type</code> is <code>NODE_TYPE_MODEL</code>, and sort by <code>attributes.duration_ms</code>, largest first. <code>attributes.name</code> is the model's name.</p>
+</details>
+<details>
+<summary>Stuck?</summary>
+<pre><code class="language-shell">dbt show --inline &quot;select attributes.name, attributes.duration_ms from 'target/metadata/otel.parquet' where record_type = 'SpanEnd' and event_type like '%NodeProcessed' and attributes.node_type = 'NODE_TYPE_MODEL' order by attributes.duration_ms desc&quot;
+</code></pre>
+</details>
+<blockquote>
+<p><strong>Crumb 2:</strong> a word, the slowest model's name, as in its file name (without <code>model.jaffle_shop.</code>).</p>
+</blockquote><form class="answer" data-day="9" data-part="part2"><label>Crumb 2</label><input autocomplete="off" placeholder="your answer"><button>Check</button><p class="msg"></p></form>
+<h3>See the run as a trace (optional)</h3>
+<p>A <strong>trace</strong> is all the spans of one run, drawn as a timeline. To see one, dbt can send its spans while it runs to any tool that receives OpenTelemetry data over OTLP (the OpenTelemetry protocol): an OpenTelemetry Collector, Grafana Tempo, Datadog, Honeycomb... Here we use <a href="https://www.jaegertracing.io/">Jaeger</a>, a free one that runs in a container and has a web page to look at traces. If you already use another one, point dbt at it instead. The crumbs don't need any of this: skip it if you don't have a container tool.</p>
+<details>
+<summary>No container tool yet?</summary>
+<p>Any of these runs the command below:</p>
+<ul>
+<li><a href="https://docs.docker.com/get-started/get-docker/">Docker Desktop</a> (macOS, Windows, Linux). It is free for personal use, education and small companies, but larger companies (250 employees or more, or more than $10 million in yearly revenue) need a paid subscription: see the <a href="https://docs.docker.com/subscription/desktop-license/">Docker Desktop license</a>. Check what your company uses before installing it on a work laptop.</li>
+<li><a href="https://github.com/abiosoft/colima">Colima</a> (macOS, Linux): free and open source, with the <code>docker</code> command line. Start it with <code>colima start</code>.</li>
+<li><a href="https://podman.io/docs/installation">Podman</a> (macOS, Windows, Linux): free and open source. Type <code>podman</code> instead of <code>docker</code>. On macOS and Windows, start its virtual machine first with <code>podman machine start</code>.</li>
+</ul>
+</details>
+<p>Start Jaeger:</p>
+<pre><code class="language-shell">docker run -d --rm --name aod-jaeger -p 16686:16686 -p 4318:4318 docker.io/jaegertracing/jaeger:2.23.0
+</code></pre>
+<p>Port 4318 receives the spans, and port 16686 is the web page. Then tell dbt where to send them and build again. <code>--export-to-otlp</code> doesn't appear in <code>dbt --help</code>, but it is the documented flag.</p>
+<p>macOS and Linux:</p>
+<pre><code class="language-shell">OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 dbt build --export-to-otlp
+</code></pre>
+<p>Windows (PowerShell):</p>
+<pre><code class="language-powershell">$env:OTEL_EXPORTER_OTLP_ENDPOINT = &quot;http://localhost:4318&quot;
+dbt build --export-to-otlp
+</code></pre>
+<p>Open http://localhost:16686, choose the service <strong>dbt</strong>, and click <strong>Find Traces</strong>. Open the trace: the phases, the nodes in each phase, and under each node its SQL queries (<code>Query executed</code>), each drawn as a bar as long as it took. One query's bar is much longer than all the others.</p>
+<blockquote class="aside">
+<p><strong>Heads up: <code>Failed to gracefully shutdown OTLP trace exporter</code>.</strong> If dbt prints this at the end of the build, nothing was listening on port 4318: Jaeger isn't running yet, or the port is wrong. The build itself still succeeded.</p>
+</blockquote>
+<p>When you're done, stop Jaeger and delete its image (about 180 MB), which stays on your disk after the container is gone:</p>
+<pre><code class="language-shell">docker stop aod-jaeger
+docker rmi docker.io/jaegertracing/jaeger:2.23.0
+</code></pre>
+<p>(With Podman, type <code>podman</code> instead of <code>docker</code>.) Because the container was started with <code>--rm</code>, stopping it also deletes it, with the traces in it. <code>docker rmi</code> is safe to run even if you use Jaeger for something else: it refuses to delete an image that another container still uses, even a stopped one, and says <code>image is being used</code> (or <code>must be forced</code>). Don't add <code>-f</code> to it. Keep your container tool installed: you'll need it again tomorrow.</p>
+</section><section id="after" hidden><hr />
+<h2>One more thing</h2>
+<p>El-hayass reads the name over Jairko's shoulder and laughs. &quot;I wrote that one years ago, when Philly sold a few jaffles a day. For each item, it counts again every item sold before it. With all of last season's orders, that's hundreds of millions of comparisons.&quot; He rewrites it on the spot, in one line.</p>
+<p>Jairko mentions the ledger, and the <em>E.</em> on every line. &quot;Of course it's me,&quot; El-hayass says. &quot;Twenty years of fillings to Philadelphia.&quot; Then, without being asked: &quot;Is Greisse still carrying that laminated rulebook?&quot;</p>
+<p>Jairko puts the strip of card on the table, the cawd. El-hayass goes very still. He turns it over. On the back, in faded ink, is a line in French that Jairko had never noticed:</p>
+<p><em>« Le jour où vous la lirez ensemble, la recette sera entière. »</em></p>
+<p>&quot;The day you read it together,&quot; El-hayass translates, quietly, &quot;the recipe will be whole.&quot; He takes his coat from the hook. &quot;My half is in the lake, down by the harbour. Come.&quot;</p>
+<h2>What you just did</h2>
+<p>You turned on dbt v2's telemetry: OpenTelemetry spans and logs for everything a run does, from the invocation down to each SQL query. You wrote it as JSONL, which a tool can follow while the run goes, and as parquet, which you queried with SQL. You saw how a node goes through the render, analyze and run phases, and that seeds and unit tests skip the analysis.</p>
+<p>Then you found the slowest model by its processing time, not by how long its span lasted, and saw the same run as a trace in Jaeger. The same <code>--export-to-otlp</code> works with any OpenTelemetry tool: Datadog, Grafana Tempo, Honeycomb, Google Cloud Trace...</p>
+<h2>Go further</h2>
+<ul>
+<li>Fix the slow oven. It works out a running count by joining every item to every earlier item, so its work grows with the square of the rows. A <a href="https://duckdb.org/docs/stable/sql/functions/window_functions">window function</a> does it in one pass: <code>count(*) over (order by ordered_at)</code> counts every row up to the current one's time, ties included, so it gives the same numbers. Build again with telemetry on and compare <code>duration_ms</code>.</li>
+<li>Add up the database time per node: sum the length of the <code>QueryExecuted</code> spans, grouped by <code>attributes.unique_id</code>. Measure each span with <code>date_diff('millisecond', start_time_unix_nano, end_time_unix_nano)</code>. How much of the slow oven's processing time is its query? The queries with no <code>unique_id</code> are dbt's own, such as listing what's already in the database.</li>
+<li>Add <code>--log-level-file trace</code> to the build: the parquet then also gets the most detailed log records.</li>
+<li>Give the parquet file to an AI agent and ask it where the build spends its time. It's ordinary data that SQL can read, with every node, phase and query of the run, so an agent with <code>dbt show</code> or DuckDB can sort it, compare runs and point you at the slow models on your own projects, much faster than reading logs.</li>
+<li>Read the <a href="https://docs.getdbt.com/reference/telemetry-observability">telemetry and observability</a> page for the node outcomes and test outcomes the telemetry records, and how to get the same parquet file from a job on the dbt platform.</li>
+</ul>
+</section><div class="pager"><a href="day-08.html">← Day 8</a></div></main><aside class="community"><div class="in"><h2>Stuck, want to share, or want to dive deeper?</h2>
+<p>The dbt Community is where people swap tips, ask questions and show off their toasties. The Advent of dbt has its own channel there.</p>
+<p class="cta"><a class="btn primary" href="https://www.getdbt.com/community">Join the dbt Community</a>
+<a class="btn" href="https://getdbt.slack.com/archives/C0CMJGLNB25/p1796109978861259">Open #advent-of-dbt &rarr;</a></p>
+<p class="meta">Already in the dbt Community Slack? The second button takes you straight to the channel.</p></div></aside><script>window.AOD={"year": 2026, "salt": "9a6bd8808018ca337403185d9c420c35", "reveal": false, "hashes": {"1": {"part1": "0025fe17df097d611a9e68a84a8c0516d5ff046c1276b9126f9a7ff4a94b89f5", "part2": "79b48816139005e707388c690d3e42147f7689560079c22f2d38836fc9a66c79"}, "2": {"part1": "a947c1359a8a13b5c8f0c266b4e5e741d4a0bfebc12a144caa48422e5018bd18", "part2": "29d8927e5156e6dff3f56247cb234de3de80b2ffdb9fe57d3219ca9f08aa638d"}, "3": {"part1": "7f07eff03e2e399bf73124eae83792c6d5a03edb043d419b955f45d227e578ee", "part2": "f2732342b7b0965d269ea0c0da2b2c93a1608336b509cfdbe7f09c12ed4c2c29"}, "4": {"part1": "9bee5ddbe05a9752533e5082f4d2977bbe60c6b10397d98ee73a5003f594de6f", "part2": "bea5a7239095ae597a40a9a15eee910bb5604fd521140e290797c41e245913a7"}, "5": {"part1": "4fc5fa517c2652453cb9ec495a278c9a36a899b522d04e4f143ac5f4c63625b8", "part2": "6b4f5c55d8d33e9ef2f78b6426e96f06a14b4d2246c612a78b606f69ad4b884e"}, "6": {"part1": "a48e457081d74c565a6eb69944e3efa8d5e92c55e200f8b91431d11b60bf1560", "part2": "4211a09c0f9d0c5ac8377c168c3508e92948d1b26bc2d68c23328015e19bf54f"}, "7": {"part1": "e9db554737db50dd2b280009d9cfc3210945775b3c3e42000e3fba50b3db8a0c", "part2": "21050e3902c5504bf836b8d24e647780f3a0fb5b0e6bf8c79c22c8870ed68072"}, "8": {"part1": "1be2573da609bd06f8641a769c831055879a3f386274f853bcf7570c882ea443", "part2": "99fa89c53e692fd39dba3187fae1931c334f0f69d879f2fd0f741249ad663373"}, "9": {"part1": "79a763f42912e7f66c831340f05536df13c1301f6baef076437526d6b49dc615", "part2": "5be2ad6bad709912c784aebfd06e23d972cb221b6b54a0e2d20b338756279ade"}}};</script><script src="static/app.js"></script></body></html>

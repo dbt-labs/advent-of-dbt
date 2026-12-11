@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Metrics for a Golden Day · Advent of dbt</title><link rel="stylesheet" href="static/style.css"></head>
+<body data-day="7">
+<header class="top"><div class="in"><a class="brand" href="index.html">🥪 Advent of dbt</a>
+<a href="index.html">Calendar</a><a href="start-here.html">Start here</a></div></header>
+<main><p class="meta">Day 7 of 12 · Wed Dec 9 · semantic layer, MetricFlow</p><h1>Metrics for a Golden Day</h1><details data-walkthrough="6"><summary>Show day 6's solution</summary><p><strong>Crumb 1: 10.</strong> With the package installed, <code>dbt check</code> runs the Guild's rules next to yesterday's two. Each check that finds something prints one <code>found with N violation(s)</code> line, and the crumb is how many of those lines there are. Together they report 74 violations, but the crumb counts the checks, not the violations. Don't use the summary line: it counts the checks that warned plus other, unrelated warnings.</p>
+<p><strong>Crumb 2: 9.</strong> The three rulings are:</p>
+<pre><code class="language-yaml">vars:
+  exclude_paths_from_project: [&quot;models/intern/&quot;]
+
+checks:
+  dbt_project_evaluator:
+    structure:
+      +enabled: false
+    testing:
+      fct_sources_without_freshness:
+        +enabled: false
+</code></pre>
+<p>What's left, by check: fct_documentation_coverage=1, fct_missing_primary_key_tests=5, fct_test_coverage=1, fct_undocumented_models=1, fct_undocumented_source_tables=1. The two coverage rows are percentages against a target of 100%, so each counts as one finding until every model is tested and documented.</p>
+<p><strong>The fixes.</strong> The solution tag adds <code>unique</code> and <code>not_null</code> tests on the primary key of <code>products</code> (<code>product_id</code>), <code>supplies</code> (<code>supply_uuid</code>), <code>locations</code> (<code>location_id</code>), <code>metricflow_time_spine</code> (<code>date_day</code>) and <code>crumb_report</code> (<code>recipe_step</code>, in a new <code>crumb_report.yml</code>). It adds a description to <code>crumb_report</code> and to the source table <code>raw_stores</code>. After that <code>dbt check</code> reports nothing, and <code>dbt build</code> is green.</p>
+<p>To see the changes in the solution tag: <code>git diff day-06-start day-06-solution</code>.</p>
+</details><h2>The story</h2>
+<p>The first line of the cawd hasn't left Jairko's head all night: <em>&quot;The Golden Jaffle can only be toasted on a golden day.&quot;</em> This morning he holds the strip of card up to the window and sees what he missed yesterday: two lines in pencil, in the margin, in the Old Toastmaster's hand.</p>
+<p>Greisse reads them over his shoulder. &quot;He never added anything up by hand,&quot; she says. &quot;Every number in the shop had a name, and he wrote each one down once. Ask for the name, get the number.&quot;</p>
+<p>That is what a <strong>semantic layer</strong> is: each metric is defined once, in YAML, and anyone can ask for it by name, by day or by store, without writing the SQL again. The Old Toastmaster's project already has one. Nobody has asked it anything yet.</p>
+<h2>Get today's starter</h2>
+<pre><code class="language-shell">git fetch --tags --force
+git checkout -f day-07-start
+git clean -fd
+</code></pre>
+<blockquote class="aside">
+<p><strong>Careful: this replaces your working copy.</strong> <code>git checkout -f</code> throws away your changes to the project's files, and <code>git clean -fd</code> deletes any file you added or renamed. Together they leave the project exactly like the day 7 starter. Copy anything you want to keep first, including any notes or markdown files in the project folder: they are deleted too.</p>
+</blockquote>
+<p>No git? Download <a href="https://github.com/dbt-labs/advent-of-dbt/archive/refs/tags/day-07-start.zip">day-07-start.zip</a>.</p>
+<p>Today's starter adds the two pencilled lines to the cawd, in <code>cawd/recipe_cawd.sql</code>. Install the packages and build the project, so your database matches the starter:</p>
+<pre><code class="language-shell">dbt deps
+dbt build
+</code></pre>
+<h2>Install MetricFlow</h2>
+<p>The metrics are read by <a href="https://docs.getdbt.com/docs/build/about-metricflow">MetricFlow</a>, the open-source engine of the dbt Semantic Layer. Its command line tool is called <code>mf</code>. It comes as a Python package, and it installs <strong>next to</strong> dbt v2, not instead of it.</p>
+<p>We recommend <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, which installs <code>mf</code> in its own environment and puts only the <code>mf</code> command on your path:</p>
+<pre><code class="language-shell">uv tool install &quot;dbt-metricflow[dbt-duckdb]==0.16.0&quot;
+mf --version
+</code></pre>
+<details>
+<summary>No uv? Use pip and a virtual environment</summary>
+<p>You need Python 3.10 to 3.14: MetricFlow doesn't install on 3.15 yet, and pip then says <code>No matching distribution found for dbt-metricflow==0.16.0</code>. Check with <code>python3 --version</code> (<code>python --version</code> on Windows). If it says 3.15, name an older version in the first command below: <code>python3.12 -m venv ../mf-venv</code>, or <code>py -3.12 -m venv ..\mf-venv</code> on Windows. Create the environment <strong>next to</strong> the project folder, not inside it, and don't activate it: it contains an older dbt (dbt Core 1.12, which MetricFlow uses internally), and activating it would put that one in front of your dbt v2. Run these from the project folder.</p>
+<p>macOS and Linux:</p>
+<pre><code class="language-shell">python3 -m venv ../mf-venv
+../mf-venv/bin/pip install &quot;dbt-metricflow[dbt-duckdb]==0.16.0&quot;
+../mf-venv/bin/mf --version
+</code></pre>
+<p>Windows (PowerShell):</p>
+<pre><code class="language-powershell">python -m venv ..\mf-venv
+..\mf-venv\Scripts\pip install &quot;dbt-metricflow[dbt-duckdb]==0.16.0&quot;
+..\mf-venv\Scripts\mf --version
+</code></pre>
+<p>Then type <code>../mf-venv/bin/mf</code> (or <code>..\mf-venv\Scripts\mf</code> on Windows) wherever this page says <code>mf</code>. Check that <code>dbt --version</code> still says dbt 2.</p>
+</details>
+<blockquote class="aside">
+<p><strong>Note: you only need <code>mf</code> today.</strong> To remove it afterwards: <code>uv tool uninstall dbt-metricflow</code>. With pip, delete the <code>mf-venv</code> folder next to the project.</p>
+</blockquote>
+<p><code>mf</code> doesn't read your YAML files itself. It reads <code>target/semantic_manifest.json</code>, which dbt writes every time it parses the project. You already have one from <code>dbt build</code>.</p>
+<h2>Part 1: Count the till</h2>
+<p>The first pencilled line says: <em>&quot;25/12: count the till. It is never a golden day.&quot;</em> The orders in the project are last season's, so the Christmas Day you can count is Christmas Day 2025: the day the promo stopped too early and Jairko spent the afternoon refunding customers (day 3).</p>
+<p>Start by seeing what the Old Toastmaster defined. <code>mf list metrics</code> prints every metric with the dimensions you can split it by. Then ask MetricFlow for the shop's <strong>revenue</strong> on Christmas Day 2025, with <a href="https://docs.getdbt.com/docs/build/metricflow-commands"><code>mf query</code></a>. Every metric can be grouped by <code>metric_time</code>, the date each order counts on, at the grain you choose (<code>metric_time__day</code>, <code>metric_time__month</code>...).</p>
+<details>
+<summary>Hint</summary>
+<p><code>mf query --help</code> lists the options. You need the metric, a group-by at the day grain, and a way to keep only one day: <code>mf query</code> can filter with <code>--where</code>, or limit the dates with <code>--start-time</code> and <code>--end-time</code>.</p>
+</details>
+<details>
+<summary>Stuck?</summary>
+<pre><code class="language-shell">mf query --metrics revenue --group-by metric_time__day --start-time 2025-12-25 --end-time 2025-12-25
+</code></pre>
+</details>
+<blockquote>
+<p><strong>Crumb 1:</strong> a number, the shop's revenue on Christmas Day 2025.</p>
+</blockquote><form class="answer" data-day="7" data-part="part1"><label>Crumb 1</label><input autocomplete="off" placeholder="your answer"><button>Check</button><p class="msg"></p></form>
+<p class="lock-note" id="part2-lock">Part 2 appears once you have found crumb 1.</p><section id="part2" hidden><h2>Part 2: A golden day</h2>
+<p>The second pencilled line is the definition: <em>&quot;A golden day is the day with the biggest rise over the same day one week before.&quot;</em> Compare every day with the same weekday one week earlier (a Saturday with the Saturday before, and so on). The golden day is the one whose revenue went up the most.</p>
+<p>No metric says that yet, so write one. Create a new file, <code>models/marts/week_over_week.yml</code>, and in it:</p>
+<ol>
+<li>A <a href="https://docs.getdbt.com/docs/build/derived">derived metric</a> called <code>revenue_vs_last_week</code>: a day's revenue minus the revenue of the same day one week earlier. A derived metric is built from other metrics, and one of its inputs can be shifted in time.</li>
+<li>A <a href="https://docs.getdbt.com/docs/build/saved-queries">saved query</a> called <code>week_over_week</code>, with <code>revenue</code> and <code>revenue_vs_last_week</code> grouped by day, so that anyone can run the same question again by name.</li>
+</ol>
+<blockquote class="aside">
+<p><strong>Careful: use a new file.</strong> Each YAML file can have only one <code>metrics:</code> key. A second one in the same file is an error, but dbt still writes a semantic manifest in which the second list has silently replaced the first, and <code>mf</code> then can't find metrics that are still in your file.</p>
+</blockquote>
+<p>Then run <code>dbt parse</code>, so dbt writes a new <code>target/semantic_manifest.json</code> (otherwise <code>mf</code> keeps answering from the old one), and check your definitions with <code>mf validate-configs</code>. Finally, run the saved query, sorted so the golden day comes first.</p>
+<details>
+<summary>Hint: the metric</summary>
+<p>The shift is called <code>offset_window</code>, and it goes on one of the inputs. Here, both inputs are <code>revenue</code>: one as it is, and one shifted by <code>1 week</code>. Give the shifted one an <code>alias</code>, so the <code>expr</code> can tell them apart.</p>
+</details>
+<details>
+<summary>Hint: the query</summary>
+<p><code>mf query</code> takes <code>--saved-query</code> instead of <code>--metrics</code> and <code>--group-by</code>. <code>--order</code> sorts by a metric, and a <code>-</code> in front of its name sorts from the largest. <code>--limit 1</code> keeps the top row.</p>
+</details>
+<details>
+<summary>Stuck?</summary>
+<pre><code class="language-yaml">metrics:
+  - name: revenue_vs_last_week
+    description: How much more revenue a day made than the same day one week earlier.
+    label: Revenue vs last week
+    type: derived
+    expr: revenue - revenue_last_week
+    input_metrics:
+      - name: revenue
+      - name: revenue
+        offset_window: 1 week
+        alias: revenue_last_week
+
+saved_queries:
+  - name: week_over_week
+    description: Daily revenue, and how it compares with the same day one week earlier.
+    label: Week over week
+    query_params:
+      metrics:
+        - revenue
+        - revenue_vs_last_week
+      group_by:
+        - TimeDimension('metric_time', 'day')
+</code></pre>
+<pre><code class="language-shell">dbt parse
+mf validate-configs
+mf query --saved-query week_over_week --order -revenue_vs_last_week --limit 1
+</code></pre>
+</details>
+<blockquote>
+<p><strong>Crumb 2:</strong> a number, how much more revenue the golden day made than the same day one week earlier.</p>
+</blockquote><form class="answer" data-day="7" data-part="part2"><label>Crumb 2</label><input autocomplete="off" placeholder="your answer"><button>Check</button><p class="msg"></p></form>
+</section><section id="after" hidden><hr />
+<h2>One more thing</h2>
+<p>Jairko reads the date on the top row twice. A Saturday at the end of last September.</p>
+<p>He remembers it. That morning a local food blog had written about the jaffles, and by noon the queue went round the block. The shop took nearly twice as much as the Saturday before, and he ran out of cheese at three.</p>
+<p>&quot;That's the one he meant,&quot; Greisse says. &quot;The golden day. He used to say it's the day that tells you a shop will last.&quot;</p>
+<p>Jairko looks at the long column of days on the screen. These numbers have never left the shop's laptop. But the shop window faces Philly's Christmas Village, where everyone walks past, and he has an idea: put them in the window.</p>
+<h2>What you just did</h2>
+<p>You used a semantic layer: metrics defined once in YAML, with the tables they come from and the dimensions they can be split by, and queried by name. <code>mf</code> wrote the SQL for you, joins included, and every query that asks for <code>revenue</code> gets the same answer. You then added a metric of your own, built from another one shifted by a week, and saved the whole question as a saved query.</p>
+<p>MetricFlow is open source, and here it runs on your laptop against DuckDB, reading the semantic manifest that dbt v2 writes. The same definitions also power the dbt Semantic Layer on the dbt platform, where <code>dbt sl</code> queries them and BI tools connect to them.</p>
+<h2>Go further</h2>
+<ul>
+<li>Add <code>--explain</code> to any <code>mf query</code> to see the SQL that MetricFlow wrote. Try it on the saved query: the week offset becomes a second subquery, joined on the date.</li>
+<li>Find the golden <em>week</em>: group by <code>metric_time__week</code> instead. Does your metric still make sense at that grain?</li>
+<li>Write <code>orders_vs_last_week</code> and add it to the saved query. Was the golden day also the day with the most extra orders?</li>
+<li><code>mf list dimensions --metrics revenue</code> shows everything revenue can be split by. Split Christmas Day by product type.</li>
+<li>Read the <a href="https://docs.getdbt.com/docs/build/metricflow-commands">MetricFlow commands</a> and the <a href="https://docs.getdbt.com/docs/build/derived">derived metrics</a> reference.</li>
+</ul>
+</section><div class="pager"><a href="day-06.html">← Day 6</a><a href="day-08.html">Day 8 →</a></div></main><aside class="community"><div class="in"><h2>Stuck, want to share, or want to dive deeper?</h2>
+<p>The dbt Community is where people swap tips, ask questions and show off their toasties. The Advent of dbt has its own channel there.</p>
+<p class="cta"><a class="btn primary" href="https://www.getdbt.com/community">Join the dbt Community</a>
+<a class="btn" href="https://getdbt.slack.com/archives/C0CMJGLNB25/p1796109978861259">Open #advent-of-dbt &rarr;</a></p>
+<p class="meta">Already in the dbt Community Slack? The second button takes you straight to the channel.</p></div></aside><script>window.AOD={"year": 2026, "salt": "9a6bd8808018ca337403185d9c420c35", "reveal": false, "hashes": {"1": {"part1": "0025fe17df097d611a9e68a84a8c0516d5ff046c1276b9126f9a7ff4a94b89f5", "part2": "79b48816139005e707388c690d3e42147f7689560079c22f2d38836fc9a66c79"}, "2": {"part1": "a947c1359a8a13b5c8f0c266b4e5e741d4a0bfebc12a144caa48422e5018bd18", "part2": "29d8927e5156e6dff3f56247cb234de3de80b2ffdb9fe57d3219ca9f08aa638d"}, "3": {"part1": "7f07eff03e2e399bf73124eae83792c6d5a03edb043d419b955f45d227e578ee", "part2": "f2732342b7b0965d269ea0c0da2b2c93a1608336b509cfdbe7f09c12ed4c2c29"}, "4": {"part1": "9bee5ddbe05a9752533e5082f4d2977bbe60c6b10397d98ee73a5003f594de6f", "part2": "bea5a7239095ae597a40a9a15eee910bb5604fd521140e290797c41e245913a7"}, "5": {"part1": "4fc5fa517c2652453cb9ec495a278c9a36a899b522d04e4f143ac5f4c63625b8", "part2": "6b4f5c55d8d33e9ef2f78b6426e96f06a14b4d2246c612a78b606f69ad4b884e"}, "6": {"part1": "a48e457081d74c565a6eb69944e3efa8d5e92c55e200f8b91431d11b60bf1560", "part2": "4211a09c0f9d0c5ac8377c168c3508e92948d1b26bc2d68c23328015e19bf54f"}, "7": {"part1": "e9db554737db50dd2b280009d9cfc3210945775b3c3e42000e3fba50b3db8a0c", "part2": "21050e3902c5504bf836b8d24e647780f3a0fb5b0e6bf8c79c22c8870ed68072"}, "8": {"part1": "1be2573da609bd06f8641a769c831055879a3f386274f853bcf7570c882ea443", "part2": "99fa89c53e692fd39dba3187fae1931c334f0f69d879f2fd0f741249ad663373"}, "9": {"part1": "79a763f42912e7f66c831340f05536df13c1301f6baef076437526d6b49dc615", "part2": "5be2ad6bad709912c784aebfd06e23d972cb221b6b54a0e2d20b338756279ade"}}};</script><script src="static/app.js"></script></body></html>
