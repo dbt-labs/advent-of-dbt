@@ -1,8 +1,8 @@
 # Advent of dbt
 
-Advent of dbt is a December 2026 puzzle calendar for people who already know dbt basics. Each weekday from December 1 to 16 brings a short story and a two-part challenge that teaches one feature of dbt v2, in this one dbt project, which grows a little every day. Everything runs locally on DuckDB.
+Advent of dbt is a puzzle calendar for people who already know dbt basics. It ran in December 2026, and **all 12 days are open for good: start whenever you like, nothing is timed.** Each day has a short story and a two-part challenge that teaches one feature of dbt v2, in this one dbt project, which grows a little every day. Everything runs locally on DuckDB.
 
-**The puzzles are on the website: https://dbt-labs.github.io/advent-of-dbt/.** Start with its [Start here](https://dbt-labs.github.io/advent-of-dbt/start-here.html) page.
+**The puzzles are on the website: https://dbt-labs.github.io/advent-of-dbt/.** It lists the topic of each day, with links to the docs. Start with its [Start here](https://dbt-labs.github.io/advent-of-dbt/start-here.html) page.
 
 ## Get started
 
@@ -18,11 +18,11 @@ dbt build
 
 This loads the seeds into a local DuckDB file (`advent_of_dbt.duckdb`) and builds everything. Each day's page on the website says what to do next.
 
-A new day opens every weekday at 8am CET (7am GMT, 2am ET, 6pm AEDT), with a `day-NN-start` tag here.
+Every day has a `day-NN-start` tag and a `day-NN-solution` tag here.
 
-## Stuck or late?
+## Jump to any day
 
-Every day has a start tag. Get the new tags, check one out and carry on:
+Get the tags, check out the day you want and carry on:
 
 ```shell
 git fetch --tags --force
