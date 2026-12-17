@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Last Crumb: Only What Changed · Advent of dbt</title><link rel="stylesheet" href="static/style.css"></head>
+<body data-day="12">
+<header class="top"><div class="in"><a class="brand" href="index.html">🥪 Advent of dbt</a>
+<a href="index.html">Calendar</a><a href="start-here.html">Start here</a></div></header>
+<main><p class="meta">Day 12 of 12 · Wed Dec 16 · state selection, dbt retry</p><h1>The Last Crumb: Only What Changed</h1><details data-walkthrough="11"><summary>Show day 11's solution</summary><p><strong>Crumb 1: 6.</strong> The solution tag makes <code>recipe_dahtah</code> <code>public</code> with an enforced contract (both columns <code>integer</code>, both <code>not_null</code>). The first build after that stops on <code>NOT NULL constraint failed: recipe_dahtah__dbt_tmp.amount</code>: line 4 of the stick says <em>une</em>, French for one, and <code>try_cast</code> made it empty. The fix reads it as 1:</p>
+<pre><code class="language-sql">    cast(case amount when 'une' then '1' else amount end as integer) as amount
+</code></pre>
+<p>The card then reads all eight lines. Toasting and resting take 6 minutes together.</p>
+<p><strong>Crumb 2: 6.5.</strong> The solution moves <code>usb_stick/recipe_dahtah_v2.sql</code> to <code>models/marseille/</code>, declares both versions in <code>recipe_dahtah.yml</code> (<code>latest_version: 1</code>, version 1 <code>defined_in: recipe_dahtah</code>, version 2 with <code>quantity</code> as <code>decimal(4, 1)</code>), and points <code>golden_card</code> at <code>ref('recipe_dahtah', v=2)</code> and <code>quantity</code>. Version 2 changed the toasting time: line 6 now reads &quot;Toast for 4.5 minutes.&quot;, so the card says 6.5 minutes.</p>
+<p>To see the changes in the solution tag: <code>git diff day-11-start day-11-solution</code>.</p>
+</details><h2>The story</h2>
+<p>Christmas Eve in Philly. The queue goes out of the door and round the corner, and El-hayass, who flew back with Jairko, is already behind the counter in a borrowed apron. Greisse is there too, laminated rulebook under her arm.</p>
+<p>Overnight, each of them changed something in the project. The card has to be printed for the counter before noon, and there's no time to rebuild everything. &quot;Build what changed,&quot; says Greisse. &quot;Then show me it's all green, or nothing ships.&quot;</p>
+<h2>Get today's starter</h2>
+<p>Today starts from last night's project, so build it first, if you didn't finish yesterday on this laptop:</p>
+<pre><code class="language-shell">git fetch --tags --force
+git checkout -f day-11-solution
+git clean -fd
+dbt deps
+dbt build
+</code></pre>
+<p>Then move to today's starter:</p>
+<pre><code class="language-shell">git checkout -f day-12-start
+git clean -fd
+dbt deps
+</code></pre>
+<blockquote class="aside">
+<p><strong>Careful: this replaces your working copy.</strong> <code>git checkout -f</code> throws away your changes to the project's files, and <code>git clean -fd</code> deletes any file you added or renamed. Together they leave the project exactly like the day 12 starter. Copy anything you want to keep first, including any notes or markdown files in the project folder: they are deleted too.</p>
+</blockquote>
+<p>No git? Download <a href="https://github.com/dbt-labs/advent-of-dbt/archive/refs/tags/day-11-solution.zip">day-11-solution.zip</a>, unzip it, and run <code>dbt deps</code> and <code>dbt build</code> there. Then download <a href="https://github.com/dbt-labs/advent-of-dbt/archive/refs/tags/day-12-start.zip">day-12-start.zip</a>, unzip it into a new folder, and copy the <code>advent_of_dbt.duckdb</code> file from the first folder into it.</p>
+<p>Today's starter has the overnight changes, and one more folder: <code>last_night/</code>, with the <code>manifest.json</code> that dbt wrote for last night's project. Don't run a full <code>dbt build</code> yet.</p>
+<p>Over coffee, each of them owns up to what they changed:</p>
+<ul>
+<li><strong>Greisse</strong> fixed the card in <code>golden_card</code>: &quot;2 slices&quot;, not &quot;2.0&quot;.</li>
+<li><strong>El-hayass</strong> made version 2 of his half the latest, and tidied his oldest oven, <code>oven_dough</code>: &quot;Same dough, better names.&quot;</li>
+<li><strong>Jairko</strong> added <code>golden_jaffle</code>, the card as it will be printed for the counter, with a title.</li>
+</ul>
+<h2>Part 1: The change nobody mentioned</h2>
+<p>dbt can compare the project with a saved manifest and select only what is different: that's <a href="https://docs.getdbt.com/reference/node-selection/state-selection">state selection</a>. <code>--state last_night</code> points dbt at the saved manifest, and the <code>state:modified</code> <a href="https://docs.getdbt.com/reference/node-selection/methods">selector</a> picks every node that changed since then, new nodes included.</p>
+<p>List the modified models with <code>dbt ls</code>, without building anything. Some of them were changed by none of the three confessions. Find out what changed them.</p>
+<p><code>state:modified</code> also has sub-selectors that say what kind of change picked a node: <code>state:modified.body</code> (its own SQL changed), <code>state:modified.configs</code> (its config changed), <code>state:modified.macros</code> (a <a href="https://docs.getdbt.com/docs/build/jinja-macros">macro</a> it uses changed), and a few more. New nodes show up in all of them.</p>
+<details>
+<summary>Hint</summary>
+<p><code>dbt ls --select state:modified --state last_night --resource-type model</code> lists the changed models. Run it again with <code>state:modified.macros</code>: the models no one owned up to are there. Open them and look for the macro they all call.</p>
+</details>
+<details>
+<summary>Stuck?</summary>
+<p><code>state:modified.macros</code> lists three staging models that none of the three touched, plus the new <code>golden_jaffle</code>. Open <code>models/staging/stg_orders.sql</code>, <code>stg_products.sql</code> and <code>stg_supplies.sql</code>: all three turn cents into dollars with the same macro, in <code>macros/</code>. Read the comment at the top of that file to see who changed it.</p>
+</details>
+<blockquote>
+<p><strong>Crumb 1:</strong> a word, the name of the macro that changed overnight.</p>
+</blockquote><form class="answer" data-day="12" data-part="part1"><label>Crumb 1</label><input autocomplete="off" placeholder="your answer"><button>Check</button><p class="msg"></p></form>
+<blockquote class="aside">
+<p><strong>Note: on the dbt platform, there's nothing to save.</strong> Here, the state is a folder: last night's <code>manifest.json</code>, which you'd have to save and pass around yourself. On the dbt platform, CI jobs and deploy jobs compare with your production environment's latest run, so <code>state:modified+</code> works without any manifest to copy, in development, in CI and in your jobs. With <a href="https://docs.getdbt.com/docs/deploy/dbt-state-about">dbt State</a>, <code>state:</code> selectors can even compare each node with its own last run (<a href="https://docs.getdbt.com/docs/deploy/dbt-state-deferral">dbt State-powered <code>state:*</code> selectors</a>), and nodes whose code and data didn't change are skipped or reused automatically.</p>
+</blockquote>
+<p class="lock-note" id="part2-lock">Part 2 appears once you have found crumb 1.</p><section id="part2" hidden><h2>Part 2: The rush</h2>
+<p>There's no time to rebuild everything. Build only what changed and everything downstream of it, which the <code>+</code> <a href="https://docs.getdbt.com/reference/node-selection/graph-operators">graph operator</a> adds: anything downstream of a change may be different too, even if its own code didn't move.</p>
+<pre><code class="language-shell">dbt build --select state:modified+ --state last_night
+</code></pre>
+<p>It fails. One model has an error, and dbt skips everything that depends on it. Read the error, find the model, and fix it.</p>
+<p>Don't run the whole build again: <a href="https://docs.getdbt.com/reference/commands/retry"><code>dbt retry</code></a> reads the results of the last run in <code>target/run_results.json</code> and runs again only what failed or was skipped, from where it stopped.</p>
+<details>
+<summary>Hint</summary>
+<p>The error names the column dbt couldn't find in El-hayass's tidied oven, and lists the columns it does have. After the fix, <code>dbt retry</code> needs no <code>--select</code>. Count the lines that start with <code>Succeeded model</code>.</p>
+</details>
+<details>
+<summary>Stuck?</summary>
+<p>In <code>models/marseille/oven_dough.sql</code>, El-hayass dropped a letter while tidying. The column is <code>filling</code>:</p>
+<pre><code class="language-sql">        fillings.filling
+</code></pre>
+<p>Then <code>dbt retry</code>.</p>
+</details>
+<blockquote>
+<p><strong>Crumb 2:</strong> a number, how many models <code>dbt retry</code> builds.</p>
+</blockquote><form class="answer" data-day="12" data-part="part2"><label>Crumb 2</label><input autocomplete="off" placeholder="your answer"><button>Check</button><p class="msg"></p></form>
+<h3>The final gate</h3>
+<p>Before the card goes on the counter, Greisse wants the whole project green. There's still no time to rebuild it all, and no need: everything is built, from last night or from this morning. So she runs the Guild's rulebook from days 5 and 6, then every test of the project, on the tables as they are:</p>
+<pre><code class="language-shell">dbt check
+dbt test
+</code></pre>
+<p>When both are clean, print the card for the counter:</p>
+<pre><code class="language-shell">dbt show --inline &quot;select line from {{ ref('golden_jaffle') }} order by line_number&quot;
+</code></pre>
+</section><section id="after" hidden><hr />
+<h2>One more thing</h2>
+<p>&quot;I was bored at the airport,&quot; says Jairko, when Greisse holds up the macro. &quot;The shop only runs on DuckDB now, so I took out the versions for the other databases. Same dollars.&quot; Greisse checks the numbers, finds them the same, and says nothing, which from her is a compliment. El-hayass doesn't say anything either: he is still looking for the missing letter in his oven.</p>
+<p>At noon, Jairko holds up the printed card at the counter, to a queue that only wants jaffles.</p>
+<p>&quot;Twelve days ago I found a note in a toastie iron,&quot; he says. &quot;I thought the Golden Jaffle was a secret ingredient. It wasn't. It was in the DAG all along: every model, every test, every check, built by three people who don't agree on much.&quot;</p>
+<p>Greisse stamps the rulebook: <strong>PASS</strong>. In the back, El-hayass translates it into French for nobody in particular.</p>
+<p>Then the iron goes on, at 190 °C, and the first Golden Jaffle in twenty years goes to whoever is next in the queue.</p>
+<picture class="finale" style="display:block;margin:28px auto;text-align:center">
+<source srcset="static/golden-jaffle-still.png" media="(prefers-reduced-motion: reduce)">
+<img src="static/golden-jaffle.gif" alt="The Golden Jaffle, toasted and glowing" loading="lazy" width="560" height="560" style="width:100%;max-width:560px;height:auto;border-radius:16px">
+</picture>
+<p>That was the last crumb. Merry Christmas from Philly and Marseille, and thank you for toasting along.</p>
+<h2>What you just did</h2>
+<p>You compared the project with a saved manifest and selected only what changed. A model is modified when its own code or config changes, but also when a macro it uses changes, even if nobody touched the model: the sub-selectors told you which kind of change picked each one. Then you built what changed and everything downstream of it. On a project with hundreds of models, that's the difference between minutes and hours, and it's what CI does on every pull request.</p>
+<p>When the build failed, you fixed the one model and ran <code>dbt retry</code>, which picked up from the failure instead of starting again. Then the whole project passed the gate, the rulebook and every test, without rebuilding anything: twelve days of features, all green.</p>
+<h2>Go further</h2>
+<ul>
+<li>The sub-selectors are for understanding a change, for example to list the models whose logic changed so you can check their data before a review. To decide what to build, in CI and in jobs, keep <code>state:modified</code>: it covers every kind of change, and a sub-selector on its own would skip some. Try it with El-hayass's version change: both versions of <code>recipe_dahtah</code> are in <code>state:modified</code>, but in none of <code>.body</code>, <code>.configs</code>, <code>.macros</code>, <code>.relation</code> or <code>.contract</code>.</li>
+<li>Change a seed, say a line of <code>seeds/philly/philly_cawd.csv</code>, and list <code>state:modified+</code> again: a seed change reaches every model built on it.</li>
+<li><code>dbt retry</code> only repeats the last run. To choose for yourself, the <code>result:</code> selector reads the results of a previous run: <code>dbt build --select result:error+ result:skipped+ --state target</code> builds what failed or was skipped last time, and what's downstream of it.</li>
+<li>Run <code>dbt lint</code> on the whole project, as on day 2. Which findings would you fix, and which rules would the shop rule out?</li>
+<li>Save tonight's state for tomorrow: <code>dbt parse --target-path tonight</code> writes the manifest that the next <code>--state</code> can compare with.</li>
+</ul>
+<h2>Twelve days of dbt</h2>
+<p>The Golden Jaffle was built one feature at a time. Here's everything you used:</p>
+<table>
+<thead>
+<tr>
+<th>Day</th>
+<th>Story</th>
+<th>What you did</th>
+<th>Feature</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>The Note in the Toastie Iron</td>
+<td>Built the whole project with one command, and caught a typo before any query ran</td>
+<td><code>dbt build</code>, static analysis</td>
+</tr>
+<tr>
+<td>2</td>
+<td>The Intern's Recipes</td>
+<td>Gave the intern's models the shop's style, and fixed what the style rules found</td>
+<td><code>dbt format</code>, <code>dbt lint</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td>The Promo That Ended Early</td>
+<td>Found an off-by-one bug that every data test missed, then made the tests faster</td>
+<td>unit tests, <code>--batch-tests</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td>Follow the Filling Home</td>
+<td>Asked the project about itself, and followed a column back to where it comes from</td>
+<td>information schema, column lineage</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Greisse Checks the Place</td>
+<td>Turned the shop's rules into checks that stop a build before it starts</td>
+<td><code>dbt check</code></td>
+</tr>
+<tr>
+<td>6</td>
+<td>The Guild Rulebook</td>
+<td>Ran a whole rulebook of best practices, ruled out what didn't fit, fixed the rest</td>
+<td>dbt-project-evaluator</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Metrics for a Golden Day</td>
+<td>Defined metrics once and queried them by name, including a week-over-week rise</td>
+<td>semantic layer, MetricFlow</td>
+</tr>
+<tr>
+<td>8</td>
+<td>A Chart for the Shop Window</td>
+<td>Built a dashboard as code, and put it in the lineage as an exposure</td>
+<td>dbt charts, exposures</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Tracing the Ovens of Le Panier</td>
+<td>Recorded a build as OpenTelemetry traces, and found the slow model</td>
+<td>OpenTelemetry</td>
+</tr>
+<tr>
+<td>10</td>
+<td>An Iceberg Lake by the Vieux-Port</td>
+<td>Read from an Iceberg catalog, and published a table back to it</td>
+<td>Iceberg, <code>catalogs.yml</code></td>
+</tr>
+<tr>
+<td>11</td>
+<td>A Contract Between Two Halves</td>
+<td>Shared a model between two owners with a promise, then changed it without breaking anyone</td>
+<td>groups, access, contracts, versions</td>
+</tr>
+<tr>
+<td>12</td>
+<td>The Last Crumb: Only What Changed</td>
+<td>Built only what changed, found a change nobody mentioned, and recovered from a failure</td>
+<td>state selection, <code>dbt retry</code></td>
+</tr>
+</tbody>
+</table>
+</section><div class="pager"><a href="day-11.html">← Day 11</a></div></main><aside class="community"><div class="in"><h2>Stuck, want to share, or want to dive deeper?</h2>
+<p>The dbt Community is where people swap tips, ask questions and show off their toasties. The Advent of dbt has its own channel there.</p>
+<p class="cta"><a class="btn primary" href="https://www.getdbt.com/community">Join the dbt Community</a>
+<a class="btn" href="https://getdbt.slack.com/archives/C0CMJGLNB25/p1796109978861259">Open #advent-of-dbt &rarr;</a></p>
+<p class="meta">Already in the dbt Community Slack? The second button takes you straight to the channel.</p>
+<p class="meta">Found a typo or a step that doesn't work? <a href="https://github.com/dbt-labs/advent-of-dbt/issues">Open an issue</a> on the <a href="https://github.com/dbt-labs/advent-of-dbt">GitHub repo</a>.</p></div></aside><script>window.AOD={"year": 2026, "salt": "9a6bd8808018ca337403185d9c420c35", "reveal": false, "hashes": {"1": {"part1": "0025fe17df097d611a9e68a84a8c0516d5ff046c1276b9126f9a7ff4a94b89f5", "part2": "79b48816139005e707388c690d3e42147f7689560079c22f2d38836fc9a66c79"}, "2": {"part1": "a947c1359a8a13b5c8f0c266b4e5e741d4a0bfebc12a144caa48422e5018bd18", "part2": "29d8927e5156e6dff3f56247cb234de3de80b2ffdb9fe57d3219ca9f08aa638d"}, "3": {"part1": "7f07eff03e2e399bf73124eae83792c6d5a03edb043d419b955f45d227e578ee", "part2": "f2732342b7b0965d269ea0c0da2b2c93a1608336b509cfdbe7f09c12ed4c2c29"}, "4": {"part1": "9bee5ddbe05a9752533e5082f4d2977bbe60c6b10397d98ee73a5003f594de6f", "part2": "bea5a7239095ae597a40a9a15eee910bb5604fd521140e290797c41e245913a7"}, "5": {"part1": "4fc5fa517c2652453cb9ec495a278c9a36a899b522d04e4f143ac5f4c63625b8", "part2": "6b4f5c55d8d33e9ef2f78b6426e96f06a14b4d2246c612a78b606f69ad4b884e"}, "6": {"part1": "a48e457081d74c565a6eb69944e3efa8d5e92c55e200f8b91431d11b60bf1560", "part2": "4211a09c0f9d0c5ac8377c168c3508e92948d1b26bc2d68c23328015e19bf54f"}, "7": {"part1": "e9db554737db50dd2b280009d9cfc3210945775b3c3e42000e3fba50b3db8a0c", "part2": "21050e3902c5504bf836b8d24e647780f3a0fb5b0e6bf8c79c22c8870ed68072"}, "8": {"part1": "1be2573da609bd06f8641a769c831055879a3f386274f853bcf7570c882ea443", "part2": "99fa89c53e692fd39dba3187fae1931c334f0f69d879f2fd0f741249ad663373"}, "9": {"part1": "79a763f42912e7f66c831340f05536df13c1301f6baef076437526d6b49dc615", "part2": "5be2ad6bad709912c784aebfd06e23d972cb221b6b54a0e2d20b338756279ade"}, "10": {"part1": "10b60c847482732ce8010423b42733358f0056ac6afd373f246c4f1554fbfe44", "part2": "c3afd4ced9bb79103536790b398c54c6496a6329e6a583762f82b31427c36b84"}, "11": {"part1": "8e17b2f0611dd9b7527d5aef59a8dda8358cb4c85aab1914f1b3cc345f971e9b", "part2": "c0dc6bda2bc8a1565a7f1668e029c2c5a851dc22ae6d9d86de25d40b4f721ca4"}, "12": {"part1": "411b18752f95f76a85a681fc3174ac0efee7be1d0523af82ce21538a27dd25c1", "part2": "e76d845f06ca7de341503daa2ac83054fd0ee9ac4ee1dadf37b03c003e024d59"}}};</script><script src="static/app.js"></script></body></html>

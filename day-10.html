@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>An Iceberg Lake by the Vieux-Port · Advent of dbt</title><link rel="stylesheet" href="static/style.css"></head>
+<body data-day="10">
+<header class="top"><div class="in"><a class="brand" href="index.html">🥪 Advent of dbt</a>
+<a href="index.html">Calendar</a><a href="start-here.html">Start here</a></div></header>
+<main><p class="meta">Day 10 of 12 · Mon Dec 14 · Iceberg, catalogs.yml</p><h1>An Iceberg Lake by the Vieux-Port</h1><details data-walkthrough="9"><summary>Show day 9's solution</summary><p><strong>Crumb 1: 88.</strong> Counting the <code>SpanEnd</code> records of <code>NodeEvaluated</code> spans in the <code>EXECUTION_PHASE_ANALYZE</code> phase:</p>
+<pre><code class="language-shell">dbt show --inline &quot;select count(*) from 'target/metadata/otel.parquet' where record_type = 'SpanEnd' and event_type like '%NodeEvaluated' and attributes.phase = 'EXECUTION_PHASE_ANALYZE'&quot;
+</code></pre>
+<p>gives 88: every model and every data test. Seeds and unit tests aren't analyzed. Counting both <code>SpanStart</code> and <code>SpanEnd</code> gives twice as many. The analyze phase's own span says it too: its <code>span_name</code> is <code>Phase: ANALYZE (nodes: 88)</code>.</p>
+<p><strong>Crumb 2: oven_tally.</strong> Sorting the models' <code>NodeProcessed</code> spans by <code>attributes.duration_ms</code> puts oven_tally far ahead of every other model, on any laptop. In Jaeger, its <code>Query executed</code> span is the long bar. It joins each item to every item sold before it, so a running count over the season's items becomes hundreds of millions of rows to compare.</p>
+<p>The solution tag fixes it with a window function, which gives the same counts:</p>
+<pre><code class="language-sql">select
+    order_item_id,
+    ordered_at,
+    count(*) over (order by ordered_at) as items_so_far
+
+from dough
+</code></pre>
+<p>To see the changes in the solution tag: <code>git diff day-09-start day-09-solution</code>.</p>
+</details><h2>The story</h2>
+<p>Down by the Vieux-Port, Marseille's old harbour, the Foire aux Santons is on: a Christmas market of little clay figures for nativity scenes, one wooden stall after another along the quay. Behind the stalls stands an old fish warehouse, and El-hayass has the key.</p>
+<p>He keeps his kitchen's records in a <strong>lake</strong>: tables stored as open files that any engine can read, with a catalog that knows where each table is. &quot;My real lake is hosted, far from here. I don't carry it around.&quot; He unlocks the door. &quot;For you, a pop-up one. Like the stalls: it goes up this morning and comes down tonight.&quot;</p>
+<h2>Get today's starter</h2>
+<pre><code class="language-shell">git fetch --tags --force
+git checkout -f day-10-start
+git clean -fd
+</code></pre>
+<blockquote class="aside">
+<p><strong>Careful: this replaces your working copy.</strong> <code>git checkout -f</code> throws away your changes to the project's files, and <code>git clean -fd</code> deletes any file you added or renamed. Together they leave the project exactly like the day 10 starter. Copy anything you want to keep first, including any notes or markdown files in the project folder: they are deleted too.</p>
+</blockquote>
+<p>No git? Download <a href="https://github.com/dbt-labs/advent-of-dbt/archive/refs/tags/day-10-start.zip">day-10-start.zip</a>.</p>
+<p>Today's starter adds El-hayass's pop-up lake, in <code>lake/</code>, and two settings you'll need to write to it (more on them in Part 2). Install the packages and build the project, so your database matches the starter:</p>
+<pre><code class="language-shell">dbt deps
+dbt build
+</code></pre>
+<h2>Put up the pop-up lake</h2>
+<p>The lake is an <a href="https://iceberg.apache.org/">Apache Iceberg</a> lake. Iceberg is an open table format: each table is a set of data files plus metadata files, in object storage. A <strong>catalog</strong> keeps the list of tables and points to each table's latest metadata, so every engine reading the catalog (DuckDB, Snowflake, Databricks, Spark...) sees the same tables.</p>
+<p><code>lake/docker-compose.yml</code> runs a whole lake on your laptop, in containers: <a href="https://lakekeeper.io/">Lakekeeper</a>, an open-source Iceberg catalog, with a Postgres database for its own records, an S3-compatible storage for the files, and three one-off jobs that create the storage, create the lake (Lakekeeper calls it a warehouse, <code>vieux_port</code>) and load El-hayass's tables into it. Start it with the container tool from day 9:</p>
+<pre><code class="language-shell">docker compose -f lake/docker-compose.yml up load
+</code></pre>
+<p>(With Podman: <code>podman compose -f lake/docker-compose.yml up load</code>.) The first time, it downloads about 800 MB of images. It prints the tables it loaded and gives you the prompt back, and the lake keeps running in the background. Its web page is at http://localhost:8181/ui.</p>
+<blockquote class="aside">
+<p><strong>Note: this is the local way.</strong> Real Iceberg catalogs are hosted for you: Snowflake Horizon, Databricks Unity Catalog, AWS Glue or S3 Tables, a hosted Lakekeeper... You don't run any containers. You point <code>catalogs.yml</code> at the catalog's address and give dbt a secret to log in with. Everything in <code>lake/</code> only stands in for that, so that the lake fits on a laptop, and the extra steps on this page are the price of running it locally.</p>
+</blockquote>
+<details>
+<summary>"unknown command: compose", or "docker: 'compose' is not a docker command"?</summary>
+<p>Compose is a separate tool that some setups don't install:</p>
+<ul>
+<li><strong>Docker Desktop</strong> includes it.</li>
+<li><strong>Colima:</strong> <code>brew install docker-compose</code>, then follow the note it prints, which tells Docker where to find it.</li>
+<li><strong>Podman:</strong> <code>podman compose</code> runs a Compose tool you install next to it, either <code>docker-compose</code> (<code>brew install docker-compose</code> on macOS) or <code>podman-compose</code>. Podman Desktop offers to install one. See <a href="https://docs.podman.io/en/latest/markdown/podman-compose.1.html">podman compose</a>.</li>
+<li><strong>Linux with Docker Engine:</strong> install the <code>docker-compose-plugin</code> package (<a href="https://docs.docker.com/compose/install/">install Compose</a>).</li>
+</ul>
+</details>
+<blockquote class="aside">
+<p><strong>Heads up: <code>port is already allocated</code> or <code>address already in use</code>.</strong> The lake needs ports 8181 and 9000 on your laptop. If something else uses them (another lake, a MinIO...), stop it first.</p>
+</blockquote>
+<h2>Part 1: Attach the lake</h2>
+<p>dbt v2 reads catalogs from a file called <a href="https://docs.getdbt.com/docs/build/iceberg/catalogs-yml"><code>catalogs.yml</code></a>, next to <code>dbt_project.yml</code>. On DuckDB, dbt attaches each catalog in it as a database named after the catalog, before it runs anything (<a href="https://docs.getdbt.com/docs/build/iceberg/adapters/duckdb-iceberg-support">DuckDB and Iceberg</a>). Your models and <code>dbt show</code> can then read its tables as <code>&lt;catalog&gt;.&lt;namespace&gt;.&lt;table&gt;</code>.</p>
+<p>Create <code>catalogs.yml</code> with one catalog called <code>vieux_port</code>: an Iceberg REST catalog (Lakekeeper speaks the Iceberg REST protocol) whose DuckDB settings point at the lake. The catalog's address is <code>http://localhost:8181/catalog</code>, and the warehouse is <code>vieux_port</code>. The pop-up lake has no login, so tell DuckDB not to send one.</p>
+<details>
+<summary>Hint</summary>
+<p>A catalog entry has a <code>name</code>, a <code>type</code> (<code>iceberg_rest</code>), a <code>table_format</code> (<code>iceberg</code>), and a <code>config</code> with a block per platform: here <code>duckdb</code>, with <code>endpoint</code>, <code>warehouse</code> and <code>authorization_type: none</code>.</p>
+</details>
+<details>
+<summary>Stuck?</summary>
+<pre><code class="language-yaml">catalogs:
+  - name: vieux_port
+    type: iceberg_rest
+    table_format: iceberg
+    config:
+      duckdb:
+        endpoint: http://localhost:8181/catalog
+        warehouse: vieux_port
+        authorization_type: none
+</code></pre>
+</details>
+<p>Then look around. This lists the lake's tables:</p>
+<pre><code class="language-shell">dbt show --inline &quot;select table_schema, table_name from information_schema.tables where table_catalog = 'vieux_port'&quot;
+</code></pre>
+<blockquote class="aside">
+<p><strong>Heads up: <code>0 rows</code>?</strong> Then dbt didn't attach the lake. Check that the file is called <code>catalogs.yml</code>, plural, and sits next to <code>dbt_project.yml</code>: dbt ignores a file with any other name, such as <code>catalog.yml</code>, without a warning.</p>
+</blockquote>
+<p>El-hayass keeps two tables in the <code>marseille</code> namespace. <code>shipments</code> is every filling La Cuisine du Panier sent to Philly, month by month. <code>recipe_dahtah</code> is the other half of the card: have a look at it with <code>dbt show</code>.</p>
+<blockquote>
+<p><strong>Crumb 1:</strong> a number, how many portions of filling Marseille shipped to Philly in December 2025, all fillings together.</p>
+</blockquote><form class="answer" data-day="10" data-part="part1"><label>Crumb 1</label><input autocomplete="off" placeholder="your answer"><button>Check</button><p class="msg"></p></form>
+<p class="lock-note" id="part2-lock">Part 2 appears once you have found crumb 1.</p><section id="part2" hidden><h2>Part 2: Write to the lake</h2>
+<p>El-hayass wants to know whether he sent enough. Philly's side is in the project already: day 9's <code>oven_fillings</code> counts the items of each filling sold per month. Build a model that puts the two side by side, one row per month and filling, with the portions shipped, the items sold and what was left, and <strong>write it into the lake</strong>, next to his tables. A model goes to a catalog when you set its <code>catalog_name</code> config.</p>
+<p>Writing a model to a catalog is a way of publishing it. The table doesn't stay inside your dbt project or your laptop's database: it is listed in the catalog, and anyone who has access to that catalog can read it, with their own tools. They can build on it too, with their own dbt project, on a different engine: El-hayass could read your balance from his kitchen's warehouse, or a colleague from Snowflake or Databricks, without you sending them a copy.</p>
+<p>The Guild's rules still apply (day 6): a model doesn't read a source straight from the marts, so add the source and a staging model first, and give the new models a description and a tested key.</p>
+<blockquote class="aside">
+<p><strong>Note: two settings are already in the starter.</strong> dbt 2.0.13 installs DuckDB 1.5, which writes to this lake as it is. But dbt uses a DuckDB already installed on your laptop instead, if it finds one (from Homebrew, for example), and with DuckDB 2.0 writing to an Iceberg REST catalog needs <code>manage_state: false</code> under <code>flags:</code> in <code>dbt_project.yml</code> and <code>iceberg_use_metadata_log: false</code> under <code>settings:</code> in <code>profiles.yml</code>. Today's starter has both, and they change nothing on DuckDB 1.5. If you see <code>schema-wide relation listing is disabled</code> or <code>Cannot reconstruct table</code>, one of them is missing.</p>
+</blockquote>
+<details>
+<summary>Hint: the source and the staging model</summary>
+<p>A source can name its database: <code>database: vieux_port</code> and <code>schema: marseille</code>. The staging model, <code>stg_shipments</code>, reads it and gives each row a key, the month and the filling (<code>strftime(shipped_on, '%Y-%m') || ' ' || filling</code>).</p>
+</details>
+<details>
+<summary>Hint: the model in the lake</summary>
+<p><code>{{ config(catalog_name='vieux_port', schema='philly') }}</code> at the top of the model: the catalog, and the namespace to write in, so that Philly's tables sit apart from El-hayass's. <code>oven_fillings</code> has <code>bake_month</code> as a timestamp and the shipments have <code>shipped_on</code> as a date: cast one to the other to join them. The table is then <code>vieux_port.philly.&lt;model&gt;</code>.</p>
+</details>
+<details>
+<summary>Stuck?</summary>
+<p><code>models/staging/_marseille__sources.yml</code>:</p>
+<pre><code class="language-yaml">version: 2
+
+sources:
+  - name: marseille
+    description: El-hayass's records, in his Iceberg lake by the Vieux-Port.
+    database: vieux_port
+    schema: marseille
+    tables:
+      - name: shipments
+        description: The fillings La Cuisine du Panier shipped to Philly, one row per month and filling.
+</code></pre>
+<p><code>models/staging/stg_shipments.sql</code>:</p>
+<pre><code class="language-sql">with
+
+source as (
+
+    select * from {{ source('marseille', 'shipments') }}
+
+),
+
+renamed as (
+
+    select
+        strftime(shipped_on, '%Y-%m') || ' ' || filling as shipment_id,
+        filling,
+        portions,
+        shipped_on
+
+    from source
+
+)
+
+select * from renamed
+</code></pre>
+<p><code>models/marts/filling_balance.sql</code>:</p>
+<pre><code class="language-sql">{{ config(catalog_name='vieux_port', schema='philly') }}
+
+with
+
+shipped as (
+
+    select * from {{ ref('stg_shipments') }}
+
+),
+
+sold as (
+
+    select * from {{ ref('oven_fillings') }}
+
+),
+
+balance as (
+
+    select
+        shipped.shipment_id,
+        shipped.shipped_on as month_start,
+        shipped.filling,
+        shipped.portions as portions_shipped,
+        sold.items_sold,
+        shipped.portions - sold.items_sold as portions_left
+
+    from shipped
+    inner join sold
+        on cast(sold.bake_month as date) = shipped.shipped_on
+        and sold.filling = shipped.filling
+
+)
+
+select * from balance
+</code></pre>
+<p>And a description and <code>unique</code> and <code>not_null</code> tests on <code>shipment_id</code> for both models, in <code>stg_shipments.yml</code> and <code>filling_balance.yml</code>. Then <code>dbt build</code>, and read the table back from the lake:</p>
+<pre><code class="language-shell">dbt show --inline &quot;select * from vieux_port.philly.filling_balance order by portions_left&quot;
+</code></pre>
+</details>
+<blockquote>
+<p><strong>Crumb 2:</strong> a number, over the whole season, how many more items Philly sold than Marseille shipped, counting only the months and fillings where it sold more.</p>
+</blockquote><form class="answer" data-day="10" data-part="part2"><label>Crumb 2</label><input autocomplete="off" placeholder="your answer"><button>Check</button><p class="msg"></p></form>
+<p>Keep the lake running for now: Go further uses it. The last section of this page, &quot;Take the lake down&quot;, explains how to delete it.</p>
+</section><section id="after" hidden><hr />
+<h2>One more thing</h2>
+<p>El-hayass reads the balance twice. &quot;December. I never send enough in December.&quot; He looks at the stalls through the dusty window. &quot;Every year Philly takes more than I bake, and every year your shop found the rest somewhere.&quot;</p>
+<p>Outside, the stall-holders are already folding up for the night. El-hayass copies the dahtah onto a USB stick and puts it in Jairko's hand. &quot;Real lakes don't fold up at night. Mine does, for the fair.&quot; He hesitates. &quot;The card needs both halves read together. Greisse has hers in Philly. I have mine here.&quot;</p>
+<p>Jairko looks at the stick, then at El-hayass. &quot;Then you'll both read them at the same time. Tomorrow.&quot;</p>
+<h2>What you just did</h2>
+<p>You attached an Iceberg catalog to your dbt project with <code>catalogs.yml</code>, read its tables, and wrote a model into it with <code>catalog_name</code>. The table you wrote is an ordinary Iceberg table: data files and metadata in object storage, listed in the catalog. Anyone with access to the catalog can now read it and transform it further, with their own dbt project on another engine (Snowflake, Databricks, Spark, Trino...). That's how different teams and platforms share tables without copying them: one project publishes, the others read.</p>
+<p>You also ran the whole catalog yourself: a REST catalog, its database and its storage. On a real project those are hosted, and <code>catalogs.yml</code> is only an address and a secret.</p>
+<h2>Go further</h2>
+<ul>
+<li>Open Lakekeeper's web page, http://localhost:8181/ui, and browse the <code>vieux_port</code> warehouse: your table is in the <code>philly</code> namespace, next to El-hayass's <code>marseille</code>, and the page can preview it.</li>
+<li>Attach the lake with <code>read_only: true</code> in its <code>duckdb</code> block and run <code>dbt build</code> again. Reading still works, and the model that writes to the lake stops with <code>attached in read-only mode</code>: a good setting for a catalog you only read from.</li>
+<li>Try <a href="https://ducklake.select/">DuckLake</a>, another open lake format, with no server at all: a <code>ducklake</code> catalog in <code>catalogs.yml</code> only needs a <code>metadata_path</code> (a file) and a <code>data_path</code> (a folder). See the DuckLake section of <a href="https://docs.getdbt.com/docs/build/iceberg/adapters/duckdb-iceberg-support">DuckDB and Iceberg</a>.</li>
+<li>Read <a href="https://docs.getdbt.com/docs/build/iceberg/about-catalogs">about catalogs</a> for the same <code>catalogs.yml</code> on Snowflake, Databricks and BigQuery.</li>
+</ul>
+<h2>Take the lake down</h2>
+<p>When you're done with the lake, crumbs and Go further included, take it down. Tomorrow's starter brings a copy of what you need home:</p>
+<pre><code class="language-shell">docker compose -f lake/docker-compose.yml down -v --rmi all
+</code></pre>
+<p>(With Podman, <code>podman compose</code> instead of <code>docker compose</code>.) It removes the lake's containers, its data (<code>-v</code>) and the images it downloaded (<code>--rmi all</code>). An image that another container on your laptop still uses is kept: Compose says <code>Resource is still in use</code> and moves on. If you'd rather keep the lake for later, <code>docker compose -f lake/docker-compose.yml stop</code> pauses it with its data, and <code>... up load</code> starts it again.</p>
+<p>While <code>catalogs.yml</code> attaches the lake, every dbt command needs it running: with the lake down, even <code>dbt build</code> fails with <code>Could not connect to server</code> for <code>localhost:8181</code>. That's expected today.</p>
+<p>When you're done with containers altogether, stop your container tool too: <code>colima stop</code>, <code>podman machine stop</code>, or quit Docker Desktop.</p>
+</section><div class="pager"><a href="day-09.html">← Day 9</a><a href="day-11.html">Day 11 →</a></div></main><aside class="community"><div class="in"><h2>Stuck, want to share, or want to dive deeper?</h2>
+<p>The dbt Community is where people swap tips, ask questions and show off their toasties. The Advent of dbt has its own channel there.</p>
+<p class="cta"><a class="btn primary" href="https://www.getdbt.com/community">Join the dbt Community</a>
+<a class="btn" href="https://getdbt.slack.com/archives/C0CMJGLNB25/p1796109978861259">Open #advent-of-dbt &rarr;</a></p>
+<p class="meta">Already in the dbt Community Slack? The second button takes you straight to the channel.</p>
+<p class="meta">Found a typo or a step that doesn't work? <a href="https://github.com/dbt-labs/advent-of-dbt/issues">Open an issue</a> on the <a href="https://github.com/dbt-labs/advent-of-dbt">GitHub repo</a>.</p></div></aside><script>window.AOD={"year": 2026, "salt": "9a6bd8808018ca337403185d9c420c35", "reveal": false, "hashes": {"1": {"part1": "0025fe17df097d611a9e68a84a8c0516d5ff046c1276b9126f9a7ff4a94b89f5", "part2": "79b48816139005e707388c690d3e42147f7689560079c22f2d38836fc9a66c79"}, "2": {"part1": "a947c1359a8a13b5c8f0c266b4e5e741d4a0bfebc12a144caa48422e5018bd18", "part2": "29d8927e5156e6dff3f56247cb234de3de80b2ffdb9fe57d3219ca9f08aa638d"}, "3": {"part1": "7f07eff03e2e399bf73124eae83792c6d5a03edb043d419b955f45d227e578ee", "part2": "f2732342b7b0965d269ea0c0da2b2c93a1608336b509cfdbe7f09c12ed4c2c29"}, "4": {"part1": "9bee5ddbe05a9752533e5082f4d2977bbe60c6b10397d98ee73a5003f594de6f", "part2": "bea5a7239095ae597a40a9a15eee910bb5604fd521140e290797c41e245913a7"}, "5": {"part1": "4fc5fa517c2652453cb9ec495a278c9a36a899b522d04e4f143ac5f4c63625b8", "part2": "6b4f5c55d8d33e9ef2f78b6426e96f06a14b4d2246c612a78b606f69ad4b884e"}, "6": {"part1": "a48e457081d74c565a6eb69944e3efa8d5e92c55e200f8b91431d11b60bf1560", "part2": "4211a09c0f9d0c5ac8377c168c3508e92948d1b26bc2d68c23328015e19bf54f"}, "7": {"part1": "e9db554737db50dd2b280009d9cfc3210945775b3c3e42000e3fba50b3db8a0c", "part2": "21050e3902c5504bf836b8d24e647780f3a0fb5b0e6bf8c79c22c8870ed68072"}, "8": {"part1": "1be2573da609bd06f8641a769c831055879a3f386274f853bcf7570c882ea443", "part2": "99fa89c53e692fd39dba3187fae1931c334f0f69d879f2fd0f741249ad663373"}, "9": {"part1": "79a763f42912e7f66c831340f05536df13c1301f6baef076437526d6b49dc615", "part2": "5be2ad6bad709912c784aebfd06e23d972cb221b6b54a0e2d20b338756279ade"}, "10": {"part1": "10b60c847482732ce8010423b42733358f0056ac6afd373f246c4f1554fbfe44", "part2": "c3afd4ced9bb79103536790b398c54c6496a6329e6a583762f82b31427c36b84"}, "11": {"part1": "8e17b2f0611dd9b7527d5aef59a8dda8358cb4c85aab1914f1b3cc345f971e9b", "part2": "c0dc6bda2bc8a1565a7f1668e029c2c5a851dc22ae6d9d86de25d40b4f721ca4"}, "12": {"part1": "411b18752f95f76a85a681fc3174ac0efee7be1d0523af82ce21538a27dd25c1", "part2": "e76d845f06ca7de341503daa2ac83054fd0ee9ac4ee1dadf37b03c003e024d59"}}};</script><script src="static/app.js"></script></body></html>

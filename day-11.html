@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A Contract Between Two Halves · Advent of dbt</title><link rel="stylesheet" href="static/style.css"></head>
+<body data-day="11">
+<header class="top"><div class="in"><a class="brand" href="index.html">🥪 Advent of dbt</a>
+<a href="index.html">Calendar</a><a href="start-here.html">Start here</a></div></header>
+<main><p class="meta">Day 11 of 12 · Tue Dec 15 · groups, model access, contracts, versions</p><h1>A Contract Between Two Halves</h1><details data-walkthrough="10"><summary>Show day 10's solution</summary><p><strong>Crumb 1: 960.</strong> With <code>catalogs.yml</code>:</p>
+<pre><code class="language-yaml">catalogs:
+  - name: vieux_port
+    type: iceberg_rest
+    table_format: iceberg
+    config:
+      duckdb:
+        endpoint: http://localhost:8181/catalog
+        warehouse: vieux_port
+        authorization_type: none
+</code></pre>
+<p>the lake is attached as <code>vieux_port</code>, and</p>
+<pre><code class="language-shell">dbt show --inline &quot;select sum(portions) from vieux_port.marseille.shipments where shipped_on &gt;= date '2025-12-01' and shipped_on &lt; date '2026-01-01'&quot;
+</code></pre>
+<p>gives 960 portions. <code>shipments</code> has 30 rows, one per month and filling, and <code>recipe_dahtah</code> has 8 lines of numbers.</p>
+<p><strong>Crumb 2: 49.</strong> The solution tag adds the <code>marseille</code> source, <code>stg_shipments</code> and <code>filling_balance</code> (with <code>catalog_name='vieux_port'</code> and <code>schema='philly'</code>), and their descriptions and key tests. The two settings came with the starter. After <code>dbt build</code>:</p>
+<pre><code class="language-shell">dbt show --inline &quot;select sum(items_sold - portions_shipped) from vieux_port.philly.filling_balance where portions_left &lt; 0&quot;
+</code></pre>
+<p>gives 49: Philly sold more than it received in four months and fillings, one in September and three in December.</p>
+<p>To see the changes in the solution tag: <code>git diff day-10-start day-10-solution</code>.</p>
+</details><h2>The story</h2>
+<p>The ferry to the Frioul islands leaves the Vieux-Port at nine. Jairko sits at the back with his laptop open, El-hayass next to him, and Greisse on a video call from Philly. It took him all night to get both of them to agree to this, and they still won't talk to each other: everything goes through Jairko.</p>
+<p>The two halves of the card have to be read together, in one project. But each apprentice wants to keep their half their own. &quot;Fine,&quot; says Greisse. &quot;Then we make a deal, and we write it down.&quot;</p>
+<h2>Get today's starter</h2>
+<pre><code class="language-shell">git fetch --tags --force
+git checkout -f day-11-start
+git clean -fd
+</code></pre>
+<blockquote class="aside">
+<p><strong>Careful: this replaces your working copy.</strong> <code>git checkout -f</code> throws away your changes to the project's files, and <code>git clean -fd</code> deletes any file you added or renamed. Together they leave the project exactly like the day 11 starter. Copy anything you want to keep first, including any notes or markdown files in the project folder: they are deleted too.</p>
+</blockquote>
+<p>No git? Download <a href="https://github.com/dbt-labs/advent-of-dbt/archive/refs/tags/day-11-start.zip">day-11-start.zip</a>.</p>
+<p>Today's starter brings El-hayass's USB stick home: his shipments and the dahtah are now two seeds, in <code>seeds/marseille/</code>, so the project no longer needs the lake. If it is still running, you can take it down (<code>docker compose -f lake/docker-compose.yml down -v --rmi all</code>, from yesterday's starter). The stick also has one more file, in <code>usb_stick/</code>: you'll need it in Part 2.</p>
+<blockquote class="aside">
+<p><strong>Heads up: restart the dbt extension's language server.</strong> If you use the dbt VS Code extension, it may still be trying to reach yesterday's catalog, which isn't in the project anymore. Hover over the dbt version in the status bar (bottom of the window) for a moment and click <strong>Restart LSP</strong>.</p>
+</blockquote>
+<p>The two halves are now models:</p>
+<ul>
+<li><code>recipe_cawd</code>, Greisse's half: the words of each line, with a gap (<code>___</code>) where the number goes. It reads the <code>philly_cawd</code> seed.</li>
+<li><code>recipe_dahtah</code>, El-hayass's half: the number on each line.</li>
+<li><code>golden_card</code> puts them side by side, line by line.</li>
+</ul>
+<p>Install the packages:</p>
+<pre><code class="language-shell">dbt deps
+</code></pre>
+<h2>Part 1: The deal</h2>
+<p>Build the project:</p>
+<pre><code class="language-shell">dbt build
+</code></pre>
+<p>It stops before running anything, with <code>AccessDenied</code>. Open <code>models/_groups.yml</code>: the project now has two <a href="https://docs.getdbt.com/docs/build/groups">groups</a>, <code>philly</code> (Greisse) and <code>marseille</code> (El-hayass), and each half of the card belongs to one of them. A model in a group has an <a href="https://docs.getdbt.com/docs/mesh/govern/model-access">access</a> level, which says who may <code>ref</code> it:</p>
+<ul>
+<li><code>private</code>: only models in its own group.</li>
+<li><code>protected</code>, the default: any model in the project.</li>
+<li><code>public</code>: other dbt projects too.</li>
+</ul>
+<p>El-hayass made his half <code>private</code>, so <code>golden_card</code>, which isn't in his group, can't read it. He agrees to open it, on one condition from Greisse: &quot;If it's public, it's a promise. Its columns and their types don't change without warning, and none of them is ever empty.&quot; That promise is a <a href="https://docs.getdbt.com/docs/mesh/govern/model-contracts">contract</a>.</p>
+<ol>
+<li>In <code>models/marseille/recipe_dahtah.yml</code>, make <code>recipe_dahtah</code> <code>public</code>, and run <code>dbt check</code>: the Guild's rulebook now asks for a contract on it.</li>
+<li>Add an enforced contract: <code>contract: {enforced: true}</code> in its <code>config</code>, a <code>data_type</code> for each column, and a <code>not_null</code> <a href="https://docs.getdbt.com/reference/resource-properties/constraints">constraint</a> on both. dbt then checks, before it builds the table, that the model's SQL gives exactly those columns and types, and the database refuses any empty value.</li>
+<li><code>dbt build</code> again. Something on the stick doesn't keep the promise. Find what and fix it in <code>recipe_dahtah.sql</code>, so the contract holds.</li>
+</ol>
+<details>
+<summary>Hint: the contract</summary>
+<p>Both columns are <code>integer</code>. The contract goes in the model's <code>config:</code>, and each column gets <code>data_type: integer</code> and a <code>constraints:</code> list with one <code>- type: not_null</code>.</p>
+</details>
+<details>
+<summary>Hint: what breaks the promise</summary>
+<p>The error names the column. Look at the line with an empty number, in the card or in the <code>marseille_dahtah</code> seed: El-hayass wrote that one in words, in French, and <code>try_cast</code> turns anything it can't read as a number into an empty value.</p>
+</details>
+<details>
+<summary>Stuck?</summary>
+<p><code>models/marseille/recipe_dahtah.yml</code>:</p>
+<pre><code class="language-yaml">version: 2
+
+models:
+  - name: recipe_dahtah
+    description: &quot;El-hayass's half of the Golden Jaffle recipe card: the number on each line.&quot;
+    config:
+      group: marseille
+      access: public
+      contract:
+        enforced: true
+    columns:
+      - name: line_number
+        description: The line of the card.
+        data_type: integer
+        constraints:
+          - type: not_null
+        data_tests:
+          - unique
+          - not_null
+      - name: amount
+        description: The number on the line.
+        data_type: integer
+        constraints:
+          - type: not_null
+</code></pre>
+<p>In <code>models/marseille/recipe_dahtah.sql</code>, read <em>une</em> (French for one) as 1:</p>
+<pre><code class="language-sql">    cast(case amount when 'une' then '1' else amount end as integer) as amount
+</code></pre>
+</details>
+<p>When it builds, read the card, both halves together, for the first time:</p>
+<pre><code class="language-shell">dbt show --inline &quot;select * from {{ ref('golden_card') }} order by line_number&quot;
+</code></pre>
+<blockquote>
+<p><strong>Crumb 1:</strong> a number, how many minutes the card says it takes from the iron to the plate: toasting, then resting.</p>
+</blockquote><form class="answer" data-day="11" data-part="part1"><label>Crumb 1</label><input autocomplete="off" placeholder="your answer"><button>Check</button><p class="msg"></p></form>
+<p class="lock-note" id="part2-lock">Part 2 appears once you have found crumb 1.</p><section id="part2" hidden><h2>Part 2: Version 2</h2>
+<p>El-hayass has been writing his half for Philly's kitchen, and it's on the stick: <code>usb_stick/recipe_dahtah_v2.sql</code>. Its column has a new name, <code>quantity</code>, and a new type, a decimal, and one of the numbers has changed. If it simply replaced his half, <code>golden_card</code>, which reads <code>amount</code>, would break the moment he published it.</p>
+<p>So publish it as a second <a href="https://docs.getdbt.com/docs/mesh/govern/model-versions">version</a> of the same model. Version 1 stays as it is, and every <code>ref</code> that doesn't ask for a version keeps getting the latest one, until you move it.</p>
+<ol>
+<li>Move the file into <code>models/marseille/</code>, next to <code>recipe_dahtah.sql</code>. dbt finds the file for version 2 by its name, <code>recipe_dahtah_v2.sql</code>.</li>
+<li>In <code>recipe_dahtah.yml</code>, declare the two <a href="https://docs.getdbt.com/reference/resource-properties/versions">versions</a>: version 1, defined in <code>recipe_dahtah.sql</code>, is still the latest, and version 2's columns differ from version 1's: no <code>amount</code>, and a <code>quantity</code> with its own type and constraint, so the contract still holds.</li>
+<li><code>dbt build</code>: both versions are built, as <code>recipe_dahtah_v1</code> and <code>recipe_dahtah_v2</code>, and the card hasn't changed.</li>
+<li>Then move the card to version 2: in <code>golden_card.sql</code>, ask for <code>v=2</code> and read <code>quantity</code>.</li>
+</ol>
+<details>
+<summary>Hint: the versions</summary>
+<p>Under the model in <code>recipe_dahtah.yml</code>: <code>latest_version: 1</code>, and a <code>versions:</code> list. Version 1 needs <code>defined_in: recipe_dahtah</code>, because its file has no <code>_v1</code> in its name. Version 2 lists its <code>columns</code>: <code>- include: all</code> with <code>exclude: [amount]</code>, then <code>quantity</code> with <code>data_type: decimal(4, 1)</code> and a <code>not_null</code> constraint. Version 2's file already reads version 1 with <code>ref('recipe_dahtah', v=1)</code>.</p>
+</details>
+<details>
+<summary>Stuck?</summary>
+<p>At the end of the <code>recipe_dahtah</code> entry in <code>recipe_dahtah.yml</code>:</p>
+<pre><code class="language-yaml">    latest_version: 1
+    versions:
+      - v: 1
+        defined_in: recipe_dahtah
+      - v: 2
+        columns:
+          - include: all
+            exclude: [amount]
+          - name: quantity
+            description: The number on the line, as a decimal.
+            data_type: decimal(4, 1)
+            constraints:
+              - type: not_null
+</code></pre>
+<p>In <code>golden_card.sql</code>, <code>{{ ref('recipe_dahtah', v=2) }}</code> and <code>cast(dahtah.quantity as varchar)</code>.</p>
+</details>
+<blockquote>
+<p><strong>Crumb 2:</strong> a number, how many minutes from the iron to the plate on the card built from version 2.</p>
+</blockquote><form class="answer" data-day="11" data-part="part2"><label>Crumb 2</label><input autocomplete="off" placeholder="your answer"><button>Check</button><p class="msg"></p></form>
+</section><section id="after" hidden><hr />
+<h2>One more thing</h2>
+<p>Jairko shares his screen, and for the first time in twenty years Greisse and El-hayass read the Old Toastmaster's card together, line by line, each from their own city.</p>
+<p>Nobody says anything for a while. Then Greisse leans towards her camera. &quot;Two point zero slices of bread? Your numbers have decimals now. Fix it.&quot;</p>
+<p>El-hayass laughs, for the first time since the ferry left, and probably for the first time in twenty years. &quot;Tomorrow,&quot; he says. &quot;In Philly. I'm coming with you.&quot;</p>
+<h2>What you just did</h2>
+<p>You split one project between two owners with groups, and used access levels to decide who may build on whose models. Then you turned a model into a promise: an enforced contract, which checks the columns and their types before the table is built, and constraints, which the database enforces on the data. The contract caught a broken value before it reached the card, instead of after.</p>
+<p>Then you changed a public model without breaking the model that used it: version 2 was published next to version 1, and the card moved to it when you chose to. With dbt Mesh, the same contracts, versions and <code>public</code> access work across projects, not only between groups of one project.</p>
+<h2>Go further</h2>
+<ul>
+<li>Make the card read &quot;2 slices&quot; again, not &quot;2.0&quot;, on version 2.</li>
+<li>Make version 2 the latest (<code>latest_version: 2</code>), and give version 1 a <a href="https://docs.getdbt.com/reference/resource-properties/deprecation_date"><code>deprecation_date</code></a>. What does <code>dbt build</code> say about the models still using it?</li>
+<li>Select by version: <code>dbt ls --select recipe_dahtah</code> lists both versions, <code>--select recipe_dahtah.v2</code> only one, and <code>--select version:latest</code> the latest.</li>
+<li>Change a column's <code>data_type</code> in the contract to something the SQL doesn't give (say, <code>varchar</code> for <code>amount</code>) and build: read how dbt reports a contract that the model breaks.</li>
+</ul>
+</section><div class="pager"><a href="day-10.html">← Day 10</a><a href="day-12.html">Day 12 →</a></div></main><aside class="community"><div class="in"><h2>Stuck, want to share, or want to dive deeper?</h2>
+<p>The dbt Community is where people swap tips, ask questions and show off their toasties. The Advent of dbt has its own channel there.</p>
+<p class="cta"><a class="btn primary" href="https://www.getdbt.com/community">Join the dbt Community</a>
+<a class="btn" href="https://getdbt.slack.com/archives/C0CMJGLNB25/p1796109978861259">Open #advent-of-dbt &rarr;</a></p>
+<p class="meta">Already in the dbt Community Slack? The second button takes you straight to the channel.</p>
+<p class="meta">Found a typo or a step that doesn't work? <a href="https://github.com/dbt-labs/advent-of-dbt/issues">Open an issue</a> on the <a href="https://github.com/dbt-labs/advent-of-dbt">GitHub repo</a>.</p></div></aside><script>window.AOD={"year": 2026, "salt": "9a6bd8808018ca337403185d9c420c35", "reveal": false, "hashes": {"1": {"part1": "0025fe17df097d611a9e68a84a8c0516d5ff046c1276b9126f9a7ff4a94b89f5", "part2": "79b48816139005e707388c690d3e42147f7689560079c22f2d38836fc9a66c79"}, "2": {"part1": "a947c1359a8a13b5c8f0c266b4e5e741d4a0bfebc12a144caa48422e5018bd18", "part2": "29d8927e5156e6dff3f56247cb234de3de80b2ffdb9fe57d3219ca9f08aa638d"}, "3": {"part1": "7f07eff03e2e399bf73124eae83792c6d5a03edb043d419b955f45d227e578ee", "part2": "f2732342b7b0965d269ea0c0da2b2c93a1608336b509cfdbe7f09c12ed4c2c29"}, "4": {"part1": "9bee5ddbe05a9752533e5082f4d2977bbe60c6b10397d98ee73a5003f594de6f", "part2": "bea5a7239095ae597a40a9a15eee910bb5604fd521140e290797c41e245913a7"}, "5": {"part1": "4fc5fa517c2652453cb9ec495a278c9a36a899b522d04e4f143ac5f4c63625b8", "part2": "6b4f5c55d8d33e9ef2f78b6426e96f06a14b4d2246c612a78b606f69ad4b884e"}, "6": {"part1": "a48e457081d74c565a6eb69944e3efa8d5e92c55e200f8b91431d11b60bf1560", "part2": "4211a09c0f9d0c5ac8377c168c3508e92948d1b26bc2d68c23328015e19bf54f"}, "7": {"part1": "e9db554737db50dd2b280009d9cfc3210945775b3c3e42000e3fba50b3db8a0c", "part2": "21050e3902c5504bf836b8d24e647780f3a0fb5b0e6bf8c79c22c8870ed68072"}, "8": {"part1": "1be2573da609bd06f8641a769c831055879a3f386274f853bcf7570c882ea443", "part2": "99fa89c53e692fd39dba3187fae1931c334f0f69d879f2fd0f741249ad663373"}, "9": {"part1": "79a763f42912e7f66c831340f05536df13c1301f6baef076437526d6b49dc615", "part2": "5be2ad6bad709912c784aebfd06e23d972cb221b6b54a0e2d20b338756279ade"}, "10": {"part1": "10b60c847482732ce8010423b42733358f0056ac6afd373f246c4f1554fbfe44", "part2": "c3afd4ced9bb79103536790b398c54c6496a6329e6a583762f82b31427c36b84"}, "11": {"part1": "8e17b2f0611dd9b7527d5aef59a8dda8358cb4c85aab1914f1b3cc345f971e9b", "part2": "c0dc6bda2bc8a1565a7f1668e029c2c5a851dc22ae6d9d86de25d40b4f721ca4"}, "12": {"part1": "411b18752f95f76a85a681fc3174ac0efee7be1d0523af82ce21538a27dd25c1", "part2": "e76d845f06ca7de341503daa2ac83054fd0ee9ac4ee1dadf37b03c003e024d59"}}};</script><script src="static/app.js"></script></body></html>
